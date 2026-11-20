@@ -4,3 +4,7 @@ build/
 .context/
 .DS_Store
 Resources/AppIcon.icns
+node_modules/
+.vitest/
+.venv/
+__pycache__/

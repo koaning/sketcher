@@ -59,9 +59,36 @@ Boards are saved as `.sketcher` files (JSON) with the usual Mac document feature
 
 Light and dark each have their own six colors (ink black / chalk white, gray, blue / sky, red / coral, green / mint, yellow). A stroke remembers which slot it was drawn with, so a board switches cleanly between modes.
 
+## Web / anywidget
+
+`web/` is a TypeScript port of the board for browsers, built to run as an [anywidget](https://anywidget.dev) in Jupyter and marimo. It reads and writes the same `.sketcher` JSON and does what the Mac app does, including the math layer:
+
+- Math is typeset with [MathJax](https://www.mathjax.org) (SVG, bundled, works offline), which handles `align`, `\dfrac`, `\operatorname` and friends natively.
+- Convert to LaTeX runs `claude -p` in the Python kernel, with the same flags as the Mac app, so it uses your Claude login. The dev server (`npm run dev`) does the same for the standalone page. Pass `Sketcher(claude_path=..., latex_model=...)`, or set `SKETCHER_CLAUDE` / `SKETCHER_LATEX_MODEL`, if needed.
+
+```sh
+cd web && npm install
+npm run dev      # standalone page at http://localhost:5173, autosaved in the browser; ⌘S downloads a .sketcher, drop one to open it
+npm test         # core tests in Node + canvas tests in headless Chromium
+npm run build    # writes python/src/sketcher/static/widget.js
+
+cd python && uv run --group dev marimo edit demo.py
+```
+
+```python
+from sketcher import Sketcher
+board = Sketcher.load("notes.sketcher")   # or Sketcher()
+board.drawing                             # live dict, updated after every edit
+board.save("notes.sketcher")
+```
+
+Browsers keep ⌘1 for switching tabs, so Actual Size is ⇧0 on the web. The View menu's layer toggles live in the right-click menu on empty canvas.
+
 ## Layout
 
 - `Sources/SketcherCore`: the model (ink layer + math layer), edits, smoothing, hit testing, viewport math, theme and rendering. Unit tested.
 - `Sources/Sketcher`: the SwiftUI `DocumentGroup` app, the AppKit canvas view (`CanvasNSView`, selection in `CanvasNSView+Selection`), the tool bar and the Claude CLI recognizer (`LatexRecognizer`).
 - `Vendor/SwiftMath`: LaTeX typesetting, patched so its fonts load from inside the app bundle.
+- `web/`: the browser version. `src/core` is the model (no DOM), `src/render` draws with Canvas 2D, `src/canvas` is the component, and `src/widget.ts` is the anywidget entry.
+- `python/`: the `sketcher` anywidget package and a marimo demo.
 - `scripts/build-app.sh`: wraps the SwiftPM binary into `build/Sketcher.app`, generating the icon with `scripts/make-icon.swift`.
