@@ -20,9 +20,17 @@ struct ToolPalette: View {
         VStack(spacing: 5) {
             VStack(spacing: 2) {
                 ForEach(Tool.allCases) { tool in
+                    let isSelected = tools.effectiveTool == tool
                     PaletteButton(
                         symbol: tool.symbol, help: tool.label, ink: ink,
-                        isSelected: tools.effectiveTool == tool, width: cell, height: 24
+                        isSelected: isSelected, width: cell, height: 24,
+                        glyph: tool == .marker ? AnyView(
+                            HighlighterGlyph(
+                                ink: isSelected ? .accentColor : ink,
+                                swipe: Color(cgColor: theme.palette[theme.palette.count - 1].cgColor)
+                            )
+                            .frame(width: 19, height: 19)
+                        ) : nil
                     ) {
                         tools.tool = tool
                     }
@@ -138,13 +146,21 @@ private struct PaletteButton: View {
     let isSelected: Bool
     let width: CGFloat
     let height: CGFloat
+    /// Custom artwork used instead of the SF Symbol.
+    var glyph: AnyView?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: max(11, height * 0.5), weight: .medium))
-                .foregroundStyle(isSelected ? Color.accentColor : ink)
+            Group {
+                if let glyph {
+                    glyph
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: max(11, height * 0.5), weight: .medium))
+                        .foregroundStyle(isSelected ? Color.accentColor : ink)
+                }
+            }
                 .frame(width: width, height: height)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
@@ -154,6 +170,46 @@ private struct PaletteButton: View {
         }
         .buttonStyle(.plain)
         .help(help)
+    }
+}
+
+/// A chisel-tip highlighter over a yellow swipe, drawn on a 24×24 grid.
+/// (SF Symbols' "highlighter" reads more like a pencil at this size.)
+struct HighlighterGlyph: View {
+    let ink: Color
+    let swipe: Color
+
+    var body: some View {
+        Canvas { ctx, size in
+            let s = min(size.width, size.height) / 24
+            ctx.scaleBy(x: s, y: s)
+
+            // The swipe it leaves behind.
+            ctx.fill(
+                Path(roundedRect: CGRect(x: 2, y: 18.5, width: 20, height: 4.5), cornerRadius: 1.5),
+                with: .color(swipe.opacity(0.85))
+            )
+
+            // The marker, tilted with its tip down-left.
+            var pen = ctx
+            pen.translateBy(x: 13.5, y: 9)
+            pen.rotate(by: .degrees(40))
+            pen.translateBy(x: -12, y: -9)
+
+            // Barrel.
+            pen.stroke(Path(roundedRect: CGRect(x: 8.25, y: -1, width: 7.5, height: 11.5), cornerRadius: 2),
+                       with: .color(ink), lineWidth: 1.6)
+            // Collar.
+            pen.fill(Path(CGRect(x: 8.25, y: 10.5, width: 7.5, height: 2.2)), with: .color(ink))
+            // Chisel tip: flat cut, slanted face.
+            var tip = Path()
+            tip.move(to: CGPoint(x: 9.5, y: 12.5))
+            tip.addLine(to: CGPoint(x: 14.5, y: 12.5))
+            tip.addLine(to: CGPoint(x: 14.5, y: 15.2))
+            tip.addLine(to: CGPoint(x: 9.5, y: 18))
+            tip.closeSubpath()
+            pen.fill(tip, with: .color(ink))
+        }
     }
 }
 
