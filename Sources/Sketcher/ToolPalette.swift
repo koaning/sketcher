@@ -192,12 +192,13 @@ struct HighlighterGlyph: View {
 
             // The marker, tilted with its tip down-left.
             var pen = ctx
-            pen.translateBy(x: 13.5, y: 9)
+            // Pivot chosen so the tilted barrel stays inside the 24×24 grid (no clipped top).
+            pen.translateBy(x: 13.5, y: 10.5)
             pen.rotate(by: .degrees(40))
             pen.translateBy(x: -12, y: -9)
 
             // Barrel.
-            pen.stroke(Path(roundedRect: CGRect(x: 8.25, y: -1, width: 7.5, height: 11.5), cornerRadius: 2),
+            pen.stroke(Path(roundedRect: CGRect(x: 8.25, y: 1.5, width: 7.5, height: 9), cornerRadius: 2),
                        with: .color(ink), lineWidth: 1.6)
             // Collar.
             pen.fill(Path(CGRect(x: 8.25, y: 10.5, width: 7.5, height: 2.2)), with: .color(ink))
