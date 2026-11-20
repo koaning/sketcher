@@ -47,39 +47,40 @@ struct ToolPalette: View {
             Divider().frame(width: 30)
 
             LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(Array(ToolState.swatches.enumerated()), id: \.offset) { index, swatch in
-                    SwatchButton(color: theme.display(swatch), ink: ink, isSelected: tools.color == swatch) {
+                ForEach(Array(theme.palette.enumerated()), id: \.offset) { index, swatch in
+                    SwatchButton(color: swatch, ink: ink, isSelected: tools.swatch == index) {
                         tools.selectSwatch(index)
                     }
                     .help("Color \(index + 1)")
                 }
-                CustomColorButton(ink: ink, isSelected: !ToolState.swatches.contains(tools.color)) {
+                CustomColorButton(ink: ink, isSelected: tools.swatch == nil) {
                     ColorPanelController.shared.show()
                 }
                 .help("Custom color")
 
-                Menu {
-                    Picker("Background", selection: background) {
-                        Label("Plain", systemImage: "square").tag(CanvasBackground.plain)
-                        Label("Dots", systemImage: "circle.grid.3x3").tag(CanvasBackground.dots)
-                        Label("Grid", systemImage: "grid").tag(CanvasBackground.grid)
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Image(systemName: backgroundSymbol)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(ink)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Background")
             }
 
             Divider().frame(width: 30)
+
+            Menu {
+                Picker("Background", selection: background) {
+                    Label("Plain", systemImage: "square").tag(CanvasBackground.plain)
+                    Label("Dots", systemImage: "circle.grid.3x3").tag(CanvasBackground.dots)
+                    Label("Grid", systemImage: "grid").tag(CanvasBackground.grid)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Image(systemName: backgroundSymbol)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(ink)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Background")
 
             HStack(spacing: 0) {
                 PaletteButton(symbol: "arrow.uturn.backward", help: "Undo (⌘Z)", ink: ink, isSelected: false, size: 21) {
@@ -187,7 +188,7 @@ final class ColorPanelController: NSObject {
     func show() {
         let panel = NSColorPanel.shared
         panel.showsAlpha = false
-        panel.color = NSColor(cgColor: ToolState.shared.color.cgColor) ?? .black
+        panel.color = NSColor(cgColor: ToolState.shared.customColor.cgColor) ?? .gray
         panel.setTarget(self)
         panel.setAction(#selector(colorChanged(_:)))
         panel.orderFront(nil)
@@ -195,8 +196,6 @@ final class ColorPanelController: NSObject {
 
     @objc private func colorChanged(_ sender: NSColorPanel) {
         guard let c = sender.color.usingColorSpace(.sRGB) else { return }
-        let tools = ToolState.shared
-        tools.color = RGBA(c.redComponent, c.greenComponent, c.blueComponent)
-        if tools.tool == .eraser { tools.tool = .pen }
+        ToolState.shared.selectCustomColor(RGBA(c.redComponent, c.greenComponent, c.blueComponent))
     }
 }

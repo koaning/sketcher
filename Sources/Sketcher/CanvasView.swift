@@ -5,6 +5,7 @@ struct CanvasView: NSViewRepresentable {
     var drawing: Drawing
     var tool: Tool
     var color: RGBA
+    var swatch: Int?
     var screenWidth: CGFloat
     var documentName: String
     var theme: Theme
@@ -24,6 +25,7 @@ struct CanvasView: NSViewRepresentable {
         if view.drawing != drawing { view.drawing = drawing }
         view.tool = tool
         view.color = color
+        view.swatch = swatch
         view.screenWidth = screenWidth
         view.documentName = documentName
         view.theme = theme
@@ -47,7 +49,8 @@ struct ContentView: View {
         CanvasView(
             drawing: document.drawing,
             tool: tools.effectiveTool,
-            color: tools.color,
+            color: tools.color(in: theme),
+            swatch: tools.swatch,
             screenWidth: tools.screenWidth(for: tools.effectiveTool),
             documentName: fileURL?.deletingPathExtension().lastPathComponent ?? "Sketch",
             theme: theme,

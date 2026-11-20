@@ -2,9 +2,8 @@ import CoreGraphics
 
 /// Light ("paper") or dark ("slate") board styling.
 ///
-/// Stroke colors are stored as drawn; the theme decides how they are displayed so a board
-/// reads well in both modes. Neutral inks (black, grays) flip lightness in dark mode, colored
-/// inks keep their hue and brightness.
+/// Each theme has its own small palette. Strokes drawn with a palette color remember the slot,
+/// so black ink on paper becomes white chalk on slate and so on; custom colors stay as drawn.
 public struct Theme: Equatable, Sendable {
     public var isDark: Bool
 
@@ -28,22 +27,37 @@ public struct Theme: Equatable, Sendable {
         isDark ? RGBA(1, 1, 1, 0.07) : RGBA(0, 0, 0, 0.07)
     }
 
-    /// How a stored ink color is shown on this theme.
-    public func display(_ color: RGBA) -> RGBA {
-        guard isDark else { return color }
-        let maxC = max(color.r, color.g, color.b), minC = min(color.r, color.g, color.b)
-        let saturation = maxC == 0 ? 0 : (maxC - minC) / maxC
-        guard saturation < 0.15 else { return color }
-        // Neutral ink: invert lightness but keep each channel's offset, so tints survive.
-        let flipped = 1 - (maxC + minC) / 2
-        let mean = (color.r + color.g + color.b) / 3
-        func channel(_ v: Double) -> Double { min(1, max(0, flipped + v - mean)) }
-        return RGBA(channel(color.r), channel(color.g), channel(color.b), color.a)
+    /// Ink on paper: black, blue, red, green, yellow.
+    public static let lightPalette: [RGBA] = [
+        RGBA(0.11, 0.11, 0.12),
+        RGBA(0.05, 0.42, 0.88),
+        RGBA(0.86, 0.20, 0.20),
+        RGBA(0.13, 0.56, 0.32),
+        RGBA(0.98, 0.74, 0.10),
+    ]
+
+    /// Chalk on slate, slot for slot: white, sky, coral, mint, yellow.
+    public static let darkPalette: [RGBA] = [
+        RGBA(0.95, 0.95, 0.93),
+        RGBA(0.42, 0.72, 1.00),
+        RGBA(1.00, 0.47, 0.43),
+        RGBA(0.38, 0.85, 0.56),
+        RGBA(1.00, 0.85, 0.32),
+    ]
+
+    public var palette: [RGBA] {
+        isDark ? Self.darkPalette : Self.lightPalette
+    }
+
+    /// The color a stroke shows in this theme (before marker translucency).
+    public func color(for stroke: Stroke) -> RGBA {
+        if let slot = stroke.swatch, palette.indices.contains(slot) { return palette[slot] }
+        return stroke.color
     }
 
     /// Final stroke color including marker translucency.
     public func renderColor(for stroke: Stroke) -> RGBA {
-        let c = display(stroke.color)
+        let c = color(for: stroke)
         return stroke.tool == .marker ? c.withAlpha(c.a * markerAlpha) : c
     }
 

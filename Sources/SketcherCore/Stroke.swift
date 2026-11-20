@@ -34,15 +34,22 @@ public struct RGBA: Codable, Hashable, Sendable {
 public struct Stroke: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var tool: StrokeTool
+    /// Color as drawn. For palette strokes this is only a fallback; see `swatch`.
     public var color: RGBA
+    /// Palette slot the color came from, so the stroke follows light/dark palettes.
+    /// `nil` for custom colors, which are always shown as drawn.
+    public var swatch: Int?
     /// Line width in canvas units.
     public var width: Double
     public var points: [CGPoint]
 
-    public init(id: UUID = UUID(), tool: StrokeTool, color: RGBA, width: Double, points: [CGPoint]) {
+    public init(
+        id: UUID = UUID(), tool: StrokeTool, color: RGBA, swatch: Int? = nil, width: Double, points: [CGPoint]
+    ) {
         self.id = id
         self.tool = tool
         self.color = color
+        self.swatch = swatch
         self.width = width
         self.points = points
     }

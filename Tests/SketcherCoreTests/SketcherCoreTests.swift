@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct DrawingTests {
     @Test func codableRoundTrip() throws {
-        let stroke = Stroke(tool: .marker, color: RGBA(0.1, 0.2, 0.3), width: 12,
+        let stroke = Stroke(tool: .marker, color: RGBA(0.1, 0.2, 0.3), swatch: 3, width: 12,
                             points: [CGPoint(x: 1, y: 2), CGPoint(x: 3.5, y: -4)])
         let drawing = Drawing(strokes: [stroke], background: .grid)
         let decoded = try Drawing.decode(drawing.encoded())
@@ -30,25 +30,31 @@ import Testing
 }
 
 @Suite struct ThemeTests {
-    @Test func lightThemeShowsColorsAsDrawn() {
-        let ink = RGBA(0.11, 0.11, 0.12)
-        #expect(Theme.light.display(ink) == ink)
+    @Test func paletteStrokesFollowTheTheme() {
+        let stroke = Stroke(tool: .pen, color: Theme.lightPalette[0], swatch: 0, width: 2, points: [.zero])
+        #expect(Theme.light.color(for: stroke) == Theme.lightPalette[0])
+        #expect(Theme.dark.color(for: stroke) == Theme.darkPalette[0])
     }
 
-    @Test func darkThemeFlipsNeutralInk() {
-        let shown = Theme.dark.display(RGBA(0.11, 0.11, 0.12))
-        #expect(shown.r > 0.8 && shown.g > 0.8 && shown.b > 0.8)
-        let white = Theme.dark.display(RGBA(1, 1, 1))
-        #expect(white.r < 0.05)
+    @Test func palettesMatchSlotForSlot() {
+        #expect(Theme.lightPalette.count == Theme.darkPalette.count)
     }
 
-    @Test func darkThemeKeepsColoredInk() {
-        let red = RGBA(0.90, 0.28, 0.30)
-        #expect(Theme.dark.display(red) == red)
+    @Test func customColorsStayAsDrawn() {
+        let custom = RGBA(0.3, 0.6, 0.9)
+        let stroke = Stroke(tool: .pen, color: custom, width: 2, points: [.zero])
+        #expect(Theme.light.color(for: stroke) == custom)
+        #expect(Theme.dark.color(for: stroke) == custom)
+    }
+
+    @Test func oldFilesWithoutSwatchStillDecode() throws {
+        let json = #"{"version":1,"background":"dots","strokes":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","tool":"pen","color":{"r":0,"g":0,"b":0,"a":1},"width":2,"points":[[0,0]]}]}"#
+        let drawing = try Drawing.decode(Data(json.utf8))
+        #expect(drawing.strokes.first?.swatch == nil)
     }
 
     @Test func darkExportUsesSlatePaper() throws {
-        let stroke = Stroke(tool: .pen, color: RGBA(0, 0, 0), width: 3, points: [.zero, CGPoint(x: 50, y: 50)])
+        let stroke = Stroke(tool: .pen, color: RGBA(0, 0, 0), swatch: 0, width: 3, points: [.zero, CGPoint(x: 50, y: 50)])
         let image = try #require(Renderer.image(for: Drawing(strokes: [stroke]), theme: .dark, scale: 1))
         let data = try #require(image.dataProvider?.data as Data?)
         // Top-left pixel is padding, so it is paper colored.

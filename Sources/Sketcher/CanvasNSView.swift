@@ -17,7 +17,9 @@ final class CanvasNSView: NSView {
     }
 
     var tool: Tool = .pen { didSet { if tool != oldValue { cursorChanged() } } }
-    var color = ToolState.swatches[0] { didSet { if color != oldValue { cursorChanged() } } }
+    /// Current ink, already resolved for the theme; `swatch` is its palette slot (if any).
+    var color = Theme.lightPalette[0] { didSet { if color != oldValue { cursorChanged() } } }
+    var swatch: Int? = 0
     var screenWidth: CGFloat = 3 { didSet { if screenWidth != oldValue { cursorChanged() } } }
     var documentName = "Sketch"
     var theme = Theme.light {
@@ -206,6 +208,7 @@ final class CanvasNSView: NSView {
             liveStroke = Stroke(
                 tool: tool == .marker ? .marker : .pen,
                 color: color,
+                swatch: swatch,
                 width: screenWidth / viewport.scale,
                 points: [canvasPoint]
             )
@@ -352,7 +355,7 @@ final class CanvasNSView: NSView {
         case "e": tools.tool = .eraser
         case "[": tools.adjustWidth(by: -1)
         case "]": tools.adjustWidth(by: 1)
-        case "1", "2", "3", "4", "5", "6", "7", "8":
+        case "1", "2", "3", "4", "5":
             tools.selectSwatch(Int(chars)! - 1)
         default:
             super.keyDown(with: event)
@@ -389,8 +392,7 @@ final class CanvasNSView: NSView {
         case .eraser:
             return Self.circleCursor(diameter: ToolState.eraserRadius * 2, fill: nil)
         case .pen, .marker:
-            let shown = theme.display(color)
-            let fill = tool == .marker ? shown.withAlpha(theme.markerAlpha) : shown
+            let fill = tool == .marker ? color.withAlpha(theme.markerAlpha) : color
             return Self.circleCursor(diameter: max(screenWidth, 4), fill: fill)
         }
     }

@@ -17,7 +17,7 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | Action | How |
 | --- | --- |
 | Pen / Marker / Eraser | `P` / `M` / `E`, or the strip on the left. Flipping a tablet pen to its eraser end erases. |
-| Colors | `1`–`8`, or the swatches. The rainbow swatch opens the color panel. |
+| Colors | `1`–`5`, or the swatches. The rainbow swatch opens the color panel. |
 | Line width | `[` / `]` |
 | Pan | two-finger scroll, space-drag, or middle-drag |
 | Zoom | pinch, ⌘-scroll, ⌘= / ⌘−, ⌘1 actual size, ⌘0 fit to content |
@@ -29,7 +29,7 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 
 Boards are saved as `.sketcher` files (JSON) with the usual Mac document features: autosave, versions and Recents.
 
-Strokes are stored as vectors in the color you drew them. In dark mode, neutral inks (black, gray) are shown flipped to light; colored inks stay as they are.
+Light and dark each have their own five colors (ink black / chalk white, blue / sky, red / coral, green / mint, yellow). A stroke remembers which slot it was drawn with, so a board switches cleanly between modes. Custom colors are shown exactly as drawn.
 
 ## Layout
 

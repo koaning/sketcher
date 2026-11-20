@@ -95,14 +95,15 @@ import Testing
         h.stroke(Self.ellipse(CGPoint(x: 600, y: 420), 170, 80))
         #expect(h.document.drawing.strokes.count == 3)
 
-        tools.selectSwatch(6); h.settle()  // blue
+        tools.selectSwatch(1); h.settle()  // blue
         h.stroke(Self.line(CGPoint(x: 480, y: 185), CGPoint(x: 715, y: 185)))
         h.stroke(Self.line(CGPoint(x: 695, y: 170), CGPoint(x: 717, y: 185), n: 6, wobble: 0))
         h.stroke(Self.line(CGPoint(x: 695, y: 200), CGPoint(x: 717, y: 185), n: 6, wobble: 0))
         tools.selectSwatch(2); h.settle()  // red
         h.stroke(Self.line(CGPoint(x: 350, y: 260), CGPoint(x: 470, y: 360)))
         h.stroke(Self.line(CGPoint(x: 850, y: 260), CGPoint(x: 730, y: 360)))
-        #expect(h.document.drawing.strokes.last?.color == ToolState.swatches[2])
+        #expect(h.document.drawing.strokes.last?.swatch == 2)
+        #expect(h.document.drawing.strokes.last?.color == Theme.lightPalette[2])
 
         tools.tool = .marker; tools.selectSwatch(4); h.settle()  // yellow highlighter
         h.stroke(Self.line(CGPoint(x: 500, y: 420), CGPoint(x: 700, y: 420), wobble: 2))

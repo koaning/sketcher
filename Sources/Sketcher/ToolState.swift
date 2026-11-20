@@ -31,16 +31,7 @@ enum Tool: String, CaseIterable, Identifiable {
 final class ToolState {
     static let shared = ToolState()
 
-    static let swatches: [RGBA] = [
-        RGBA(0.11, 0.11, 0.12),  // ink
-        RGBA(0.56, 0.56, 0.58),  // graphite
-        RGBA(0.90, 0.28, 0.30),  // red
-        RGBA(0.97, 0.42, 0.08),  // orange
-        RGBA(1.00, 0.77, 0.24),  // yellow
-        RGBA(0.19, 0.64, 0.42),  // green
-        RGBA(0.00, 0.56, 1.00),  // blue
-        RGBA(0.56, 0.31, 0.78),  // purple
-    ]
+    static let swatchCount = Theme.lightPalette.count
 
     /// On-screen widths (points) for the small / medium / large presets.
     static let penWidths: [CGFloat] = [1.5, 3, 6]
@@ -49,7 +40,9 @@ final class ToolState {
     static let eraserRadius: CGFloat = 10
 
     var tool: Tool = .pen
-    var color: RGBA = ToolState.swatches[0]
+    /// Selected palette slot, or `nil` when a custom color is active.
+    var swatch: Int? = 0
+    var customColor = RGBA(0.5, 0.5, 0.5)
     var widthIndex = 1
     /// True while a tablet pen is held with its eraser end down.
     var tabletEraserActive = false
@@ -64,9 +57,20 @@ final class ToolState {
         }
     }
 
+    func color(in theme: Theme) -> RGBA {
+        if let swatch, theme.palette.indices.contains(swatch) { return theme.palette[swatch] }
+        return customColor
+    }
+
     func selectSwatch(_ index: Int) {
-        guard Self.swatches.indices.contains(index) else { return }
-        color = Self.swatches[index]
+        guard (0..<Self.swatchCount).contains(index) else { return }
+        swatch = index
+        if tool == .eraser { tool = .pen }
+    }
+
+    func selectCustomColor(_ color: RGBA) {
+        customColor = color
+        swatch = nil
         if tool == .eraser { tool = .pen }
     }
 
