@@ -56,11 +56,11 @@ struct ContentView: View {
             }
         )
         .ignoresSafeArea()
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: .leading) {
             ToolPalette(document: document, theme: theme)
-                .padding(.bottom, 12)
+                .padding(.leading, 10)
         }
-        .frame(minWidth: 680, minHeight: 300)
+        .frame(minWidth: 480, minHeight: 340)
         .preferredColorScheme(appearance.colorScheme)
     }
 }
