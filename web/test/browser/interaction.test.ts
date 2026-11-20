@@ -133,6 +133,7 @@ describe("canvas interaction", () => {
     const { sketcher: s, changes } = await setup();
     drag(s, line({ x: 200, y: 200 }, { x: 400, y: 300 }));
     const before = boundsOfIDs(s.getDrawing(), new Set([s.getDrawing().strokes[0].id]))!;
+    const widthBefore = s.getDrawing().strokes[0].width;
     s.selectAll();
     // The handle sits on the bottom-right corner of the selection box (bounds outset by 6).
     const corner = { x: before.x + before.w + 6, y: before.y + before.h + 6 };
@@ -144,7 +145,7 @@ describe("canvas interaction", () => {
     // Scales about the top-left corner (which only moves by the extra line-width padding).
     expect(Math.abs(after.x - before.x)).toBeLessThan(3);
     expect(after.w / before.w).toBeGreaterThan(1.9);
-    expect(s.getDrawing().strokes[0].width).toBeGreaterThan(5);
+    expect(s.getDrawing().strokes[0].width / widthBefore).toBeGreaterThan(1.6);
   });
 
   test("math items can be grabbed directly and erased", async () => {

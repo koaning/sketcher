@@ -375,7 +375,7 @@ var he = [
 		return this.isDark ? p(1, 1, 1, .14) : p(0, 0, 0, .16);
 	}
 	get gridLineColor() {
-		return this.isDark ? p(1, 1, 1, .07) : p(0, 0, 0, .07);
+		return this.isDark ? p(1, 1, 1, .045) : p(0, 0, 0, .045);
 	}
 	get ink() {
 		return this.isDark ? p(.95, .95, .95) : p(.12, .12, .12);
@@ -42454,7 +42454,7 @@ function ho(e) {
 // src/canvas/tools.ts
 var go = [
 	1.5,
-	3,
+	2.5,
 	6
 ], _o = [
 	10,

@@ -1,7 +1,7 @@
 export type Tool = "pen" | "marker" | "eraser" | "select";
 
 /** Thin / medium / thick, in view points. */
-export const PEN_WIDTHS = [1.5, 3, 6] as const;
+export const PEN_WIDTHS = [1.5, 2.5, 6] as const;
 export const MARKER_WIDTHS = [10, 20, 36] as const;
 /** Eraser radius in view points. */
 export const ERASER_RADIUS = 10;

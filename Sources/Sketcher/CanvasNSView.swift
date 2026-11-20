@@ -30,7 +30,7 @@ final class CanvasNSView: NSView {
     /// Current ink, already resolved for the theme; `swatch` is its palette slot.
     var color = Theme.lightPalette[0] { didSet { if color != oldValue { cursorChanged() } } }
     var swatch = 0
-    var screenWidth: CGFloat = 3 { didSet { if screenWidth != oldValue { cursorChanged() } } }
+    var screenWidth: CGFloat = 2.5 { didSet { if screenWidth != oldValue { cursorChanged() } } }
     var documentName = "Sketch"
     var theme = Theme.light {
         didSet {

@@ -24,7 +24,7 @@ public struct Theme: Equatable, Sendable {
     }
 
     public var gridLineColor: RGBA {
-        isDark ? RGBA(1, 1, 1, 0.07) : RGBA(0, 0, 0, 0.07)
+        isDark ? RGBA(1, 1, 1, 0.045) : RGBA(0, 0, 0, 0.045)
     }
 
     /// Ink on paper: black, gray, blue, red, green, yellow.

@@ -41,7 +41,7 @@ export class Theme {
   }
 
   get gridLineColor(): RGBA {
-    return this.isDark ? rgba(1, 1, 1, 0.07) : rgba(0, 0, 0, 0.07);
+    return this.isDark ? rgba(1, 1, 1, 0.045) : rgba(0, 0, 0, 0.045);
   }
 
   /** UI foreground (icons, labels). */
