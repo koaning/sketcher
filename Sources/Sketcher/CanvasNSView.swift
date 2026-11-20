@@ -122,13 +122,16 @@ final class CanvasNSView: NSView {
         ctx.saveGState()
         ctx.concatenate(viewport.transform)
         let visible = viewport.toCanvas(dirtyRect)
+        var items: [Renderer.Item] = []
         for stroke in drawing.strokes where !erasedIDs.contains(stroke.id) {
             guard let cached = pathCache[stroke.id], cached.bounds.intersects(visible) else { continue }
-            Renderer.draw(stroke, path: cached.path, theme: theme, in: ctx)
+            items.append((stroke, cached.path))
         }
+        // The live stroke joins its color's highlight layer, so it is flat while drawing too.
         if let liveStroke {
-            Renderer.draw(liveStroke, theme: theme, in: ctx)
+            items.append((liveStroke, Smoothing.path(for: liveStroke.points)))
         }
+        Renderer.draw(items, theme: theme, in: ctx)
         ctx.restoreGState()
     }
 
