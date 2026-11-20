@@ -195,23 +195,29 @@ final class CanvasNSView: NSView {
             MathRenderer.draw(item, theme: theme, in: ctx)
         }
 
-        // Ink layer, on top.
+        // Ink layer, on top, drawn in one batch so same-color highlights stay flat.
+        var items: [Renderer.Item] = []
         for stroke in visibleStrokes where !erasedIDs.contains(stroke.id) {
             guard let cached = pathCache[stroke.id] else { continue }
             let selected = selection.contains(stroke.id)
-            let transformed = selected && isTransforming
-            let bounds = transformed ? cached.bounds.applying(preview) : cached.bounds
+            var item: Renderer.Item = (stroke, cached.path)
+            var bounds = cached.bounds
+            if selected && isTransforming {
+                // Mid move/resize: draw the stroke where it is going (line width scales along).
+                var t = preview
+                item.path = cached.path.copy(using: &t) ?? cached.path
+                item.stroke.width = stroke.width * Double(preview.a)
+                bounds = bounds.applying(preview)
+            }
             guard bounds.intersects(visible) else { continue }
-            ctx.saveGState()
-            if transformed { ctx.concatenate(preview) }
-            if selected { drawSelectionHalo(for: stroke, path: cached.path, in: ctx) }
-            Renderer.draw(stroke, path: cached.path, theme: theme, in: ctx)
-            ctx.restoreGState()
+            if selected { drawSelectionHalo(for: item.stroke, path: item.path, in: ctx) }
+            items.append(item)
         }
-
+        // The live stroke joins its color's highlight layer, so it is flat while drawing too.
         if let liveStroke {
-            Renderer.draw(liveStroke, theme: theme, in: ctx)
+            items.append((liveStroke, Smoothing.path(for: liveStroke.points)))
         }
+        Renderer.draw(items, theme: theme, in: ctx)
         drawSelectionChrome(in: ctx, transform: preview)
         ctx.restoreGState()
     }

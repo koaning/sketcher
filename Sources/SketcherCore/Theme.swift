@@ -73,6 +73,7 @@ public struct Theme: Equatable, Sendable {
         return stroke.tool == .marker ? c.withAlpha(c.a * markerAlpha) : c
     }
 
+    /// Opacity of a highlight layer. Overlapping same-color highlights stay at this opacity.
     /// Highlighter ink needs more body on slate to stay vivid instead of muddy.
     public var markerAlpha: Double {
         isDark ? 0.55 : Stroke.markerAlpha
