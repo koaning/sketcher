@@ -2,12 +2,21 @@
 
 A simple whiteboard for the Mac, inspired by the feel of Linea Sketch on iPad. It has a canvas with no edges and a small floating tool strip. That's about it, on purpose.
 
+![Sketcher in light mode](docs/screenshot-light.png)
+
+<details>
+<summary>Dark mode</summary>
+
+![Sketcher in dark mode](docs/screenshot-dark.png)
+
+</details>
+
 ## Run
 
 ```sh
 scripts/run.sh          # build build/Sketcher.app and open it
 swift test              # unit + in-process canvas tests
-SKETCHER_SNAPSHOT=$PWD/.context/screenshot.png swift test   # also render light/dark snapshots
+SKETCHER_SNAPSHOT=$PWD/.context/screenshot.png swift test   # also render light/dark snapshots (used for docs/)
 ```
 
 You need macOS 26 and Xcode 26 / Swift 6.2.
