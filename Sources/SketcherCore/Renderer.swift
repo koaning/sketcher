@@ -5,7 +5,61 @@ import UniformTypeIdentifiers
 
 /// Shared stroke drawing used by both the live canvas and image export.
 public enum Renderer {
-    /// Strokes `path` with the stroke's style. Assumes the context is in canvas coordinates.
+    /// A stroke together with its (smoothed) path, in canvas coordinates.
+    public typealias Item = (stroke: Stroke, path: CGPath)
+
+    /// Draws a whole board. Assumes the context is in canvas coordinates.
+    ///
+    /// Highlights go first, underneath all pen ink. Highlights of the same color share one
+    /// transparency layer: they are painted opaque inside it and the layer is composited once at
+    /// marker opacity, so overlapping strokes of one color never build up. Different colors are
+    /// separate layers and still mix where they cross.
+    public static func draw(_ items: [Item], theme: Theme, in ctx: CGContext) {
+        // Group highlights by color, ordered by first appearance so the stacking stays stable.
+        var groups: [(color: RGBA, items: [Item])] = []
+        for item in items where item.stroke.tool == .marker {
+            let color = theme.color(for: item.stroke)
+            if let i = groups.firstIndex(where: { $0.color == color }) {
+                groups[i].items.append(item)
+            } else {
+                groups.append((color, [item]))
+            }
+        }
+        for group in groups {
+            drawHighlights(group.items, color: group.color, theme: theme, in: ctx)
+        }
+        for item in items where item.stroke.tool == .pen {
+            draw(item.stroke, path: item.path, theme: theme, in: ctx)
+        }
+    }
+
+    private static func drawHighlights(_ items: [Item], color: RGBA, theme: Theme, in ctx: CGContext) {
+        var bounds = CGRect.null
+        for item in items {
+            let pad = item.stroke.width / 2 + 1
+            bounds = bounds.union(item.path.boundingBoxOfPath.insetBy(dx: -pad, dy: -pad))
+        }
+        ctx.saveGState()
+        ctx.clip(to: bounds)
+        ctx.setAlpha(theme.markerAlpha)
+        ctx.setBlendMode(theme.markerBlendMode)
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        ctx.setStrokeColor(color.cgColor)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        for item in items {
+            ctx.addPath(item.path)
+            ctx.setLineWidth(item.stroke.width)
+            ctx.strokePath()
+        }
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+    }
+
+    /// Strokes a single `path` with the stroke's style. Assumes the context is in canvas coordinates.
+    ///
+    /// A lone marker stroke is blended on its own here; use ``draw(_:theme:in:)`` to keep
+    /// overlapping highlights flat.
     public static func draw(_ stroke: Stroke, path: CGPath, theme: Theme, in ctx: CGContext) {
         ctx.saveGState()
         ctx.addPath(path)
@@ -14,7 +68,6 @@ public enum Renderer {
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         if stroke.tool == .marker {
-            // Overlapping marker strokes build up like real highlighter ink.
             ctx.setBlendMode(theme.markerBlendMode)
         }
         ctx.strokePath()
@@ -47,9 +100,7 @@ public enum Renderer {
         ctx.translateBy(x: 0, y: CGFloat(height))
         ctx.scaleBy(x: scale, y: -scale)
         ctx.translateBy(x: -rect.minX, y: -rect.minY)
-        for stroke in drawing.strokes {
-            draw(stroke, theme: theme, in: ctx)
-        }
+        draw(drawing.strokes.map { ($0, Smoothing.path(for: $0.points)) }, theme: theme, in: ctx)
         return ctx.makeImage()
     }
 

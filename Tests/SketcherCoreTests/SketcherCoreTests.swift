@@ -142,4 +142,54 @@ import Testing
         #expect(image.width > 200 && image.height > 100)
         #expect(Renderer.pngData(for: Drawing()) == nil)
     }
+
+    /// Renders at scale 1 and returns a lookup for the RGB value at a canvas point.
+    private func render(_ strokes: [Stroke], theme: Theme) throws -> (CGPoint) -> [Int] {
+        let drawing = Drawing(strokes: strokes)
+        let image = try #require(Renderer.image(for: drawing, theme: theme, scale: 1))
+        let data = try #require(image.dataProvider?.data as Data?)
+        let origin = drawing.contentBounds.insetBy(dx: -32, dy: -32).integral.origin
+        let bytesPerRow = image.bytesPerRow
+        return { p in
+            let i = Int(p.y - origin.y) * bytesPerRow + Int(p.x - origin.x) * 4
+            return [Int(data[i]), Int(data[i + 1]), Int(data[i + 2])]
+        }
+    }
+
+    private func marker(_ swatch: Int, _ a: CGPoint, _ b: CGPoint) -> Stroke {
+        Stroke(tool: .marker, color: RGBA(0, 0, 0), swatch: swatch, width: 20, points: [a, b])
+    }
+
+    private func close(_ a: [Int], _ b: [Int]) -> Bool {
+        zip(a, b).allSatisfy { abs($0 - $1) <= 1 }
+    }
+
+    // A horizontal and a vertical stroke crossing at (100, 100).
+    private let crossing = CGPoint(x: 100, y: 100)
+    private let horizontalOnly = CGPoint(x: 40, y: 100)
+    private let verticalOnly = CGPoint(x: 100, y: 40)
+    private func horizontal(_ swatch: Int) -> Stroke { marker(swatch, CGPoint(x: 0, y: 100), CGPoint(x: 200, y: 100)) }
+    private func vertical(_ swatch: Int) -> Stroke { marker(swatch, CGPoint(x: 100, y: 0), CGPoint(x: 100, y: 200)) }
+
+    @Test(arguments: [Theme.light, Theme.dark])
+    func sameColorHighlightsDoNotBuildUp(theme: Theme) throws {
+        let pixel = try render([horizontal(5), vertical(5)], theme: theme)
+        #expect(close(pixel(crossing), pixel(horizontalOnly)))
+        #expect(close(pixel(crossing), pixel(verticalOnly)))
+    }
+
+    @Test(arguments: [Theme.light, Theme.dark])
+    func differentColorHighlightsMix(theme: Theme) throws {
+        let pixel = try render([horizontal(5), vertical(2)], theme: theme)
+        #expect(!close(pixel(crossing), pixel(horizontalOnly)))
+        #expect(!close(pixel(crossing), pixel(verticalOnly)))
+    }
+
+    @Test func highlightsSitUnderInk() throws {
+        let chalk = Stroke(tool: .pen, color: RGBA(0, 0, 0), swatch: 0, width: 6,
+                           points: [CGPoint(x: 0, y: 100), CGPoint(x: 200, y: 100)])
+        let pixel = try render([chalk, vertical(5)], theme: .dark)
+        let white = Theme.darkPalette[0]
+        #expect(close(pixel(crossing), [white.r, white.g, white.b].map { Int(($0 * 255).rounded()) }))
+    }
 }
