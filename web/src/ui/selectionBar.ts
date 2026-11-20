@@ -1,0 +1,43 @@
+import { h, iconButton, shortcut } from "./dom";
+import { icons } from "./icons";
+
+export interface SelectionBarState {
+  canConvert: boolean;
+  canEdit: boolean;
+  canRevert: boolean;
+  canCopyLatex: boolean;
+}
+
+export interface SelectionBarActions {
+  convert(): void;
+  edit(): void;
+  revert(): void;
+  copyLatex(): void;
+  delete(): void;
+}
+
+/** The floating buttons above a selection. */
+export class SelectionBar {
+  readonly el: HTMLDivElement;
+  private readonly buttons: Record<keyof SelectionBarState | "delete", HTMLButtonElement>;
+
+  constructor(actions: SelectionBarActions) {
+    const convert = iconButton(icons.latex, `Convert to LaTeX (${shortcut("L")})`, () => actions.convert());
+    convert.append(h("span", {}, ["LaTeX"]));
+    this.buttons = {
+      canConvert: convert,
+      canEdit: iconButton(icons.pen, "Edit LaTeX (Return)", () => actions.edit()),
+      canRevert: iconButton(icons.revert, "Revert to Ink", () => actions.revert()),
+      canCopyLatex: iconButton(icons.copy, "Copy LaTeX", () => actions.copyLatex()),
+      delete: iconButton(icons.trash, "Delete (⌫)", () => actions.delete()),
+    };
+    this.el = h("div", { class: "sk-selection-bar sk-glass", hidden: "" }, Object.values(this.buttons));
+    this.el.addEventListener("pointerdown", (e) => e.stopPropagation());
+  }
+
+  update(state: SelectionBarState): void {
+    for (const key of ["canConvert", "canEdit", "canRevert", "canCopyLatex"] as const) {
+      this.buttons[key].hidden = !state[key];
+    }
+  }
+}
