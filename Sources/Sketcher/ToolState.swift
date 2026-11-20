@@ -36,7 +36,7 @@ final class ToolState {
     static let swatchCount = Theme.lightPalette.count
 
     /// On-screen widths (points) for the small / medium / large presets.
-    static let penWidths: [CGFloat] = [1.5, 3, 6]
+    static let penWidths: [CGFloat] = [1.5, 2.5, 6]
     static let markerWidths: [CGFloat] = [10, 20, 36]
     /// On-screen eraser radius.
     static let eraserRadius: CGFloat = 10
