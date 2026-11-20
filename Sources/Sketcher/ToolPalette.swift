@@ -2,7 +2,7 @@ import SketcherCore
 import SwiftUI
 
 /// The floating, glassy tool strip on the left edge of the window.
-/// Compact on purpose: colors sit in two columns so the strip stays short on wide-but-short screens.
+/// A single thin column: everything is one control wide.
 struct ToolPalette: View {
     @ObservedObject var document: SketchDocument
     let theme: Theme
@@ -13,19 +13,25 @@ struct ToolPalette: View {
     /// Explicit foreground for icons; glass vibrancy can wash out `.primary`.
     private var ink: Color { theme.isDark ? Color(white: 0.95) : Color(white: 0.12) }
 
-    private let columns = [GridItem(.fixed(20), spacing: 2), GridItem(.fixed(20), spacing: 2)]
+    /// Width of every control in the strip.
+    private let cell: CGFloat = 26
 
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach(Tool.allCases) { tool in
-                PaletteButton(symbol: tool.symbol, help: tool.label, ink: ink, isSelected: tools.effectiveTool == tool) {
-                    tools.tool = tool
+        VStack(spacing: 5) {
+            VStack(spacing: 2) {
+                ForEach(Tool.allCases) { tool in
+                    PaletteButton(
+                        symbol: tool.symbol, help: tool.label, ink: ink,
+                        isSelected: tools.effectiveTool == tool, width: cell, height: 24
+                    ) {
+                        tools.tool = tool
+                    }
                 }
             }
 
-            Divider().frame(width: 30)
+            divider
 
-            HStack(spacing: 0) {
+            VStack(spacing: 0) {
                 ForEach(0..<ToolState.penWidths.count, id: \.self) { index in
                     Button {
                         tools.widthIndex = index
@@ -33,7 +39,7 @@ struct ToolPalette: View {
                         Circle()
                             .fill(ink)
                             .frame(width: 3 + CGFloat(index) * 2.5, height: 3 + CGFloat(index) * 2.5)
-                            .frame(width: 14, height: 18)
+                            .frame(width: cell - 6, height: 16)
                             .background(
                                 RoundedRectangle(cornerRadius: 5)
                                     .fill(tools.widthIndex == index ? ink.opacity(0.14) : .clear)
@@ -45,9 +51,9 @@ struct ToolPalette: View {
                 }
             }
 
-            Divider().frame(width: 30)
+            divider
 
-            LazyVGrid(columns: columns, spacing: 2) {
+            VStack(spacing: 0) {
                 ForEach(Array(theme.palette.enumerated()), id: \.offset) { index, swatch in
                     SwatchButton(color: swatch, ink: ink, isSelected: tools.swatch == index) {
                         tools.selectSwatch(index)
@@ -56,9 +62,9 @@ struct ToolPalette: View {
                 }
             }
 
-            Divider().frame(width: 30)
+            divider
 
-            HStack(spacing: 0) {
+            VStack(spacing: 0) {
                 Menu {
                     Picker("Background", selection: background) {
                         Label("Plain", systemImage: "square").tag(CanvasBackground.plain)
@@ -70,7 +76,7 @@ struct ToolPalette: View {
                     Image(systemName: backgroundSymbol)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(ink)
-                        .frame(width: 21, height: 18)
+                        .frame(width: cell, height: 20)
                         .contentShape(Rectangle())
                 }
                 .menuStyle(.button)
@@ -82,25 +88,28 @@ struct ToolPalette: View {
                 PaletteButton(
                     symbol: theme.isDark ? "sun.max" : "moon",
                     help: theme.isDark ? "Light board" : "Dark board",
-                    ink: ink, isSelected: false, size: 21
+                    ink: ink, isSelected: false, width: cell, height: 20
                 ) {
                     appearance = theme.isDark ? .light : .dark
                 }
-            }
-
-            HStack(spacing: 0) {
-                PaletteButton(symbol: "arrow.uturn.backward", help: "Undo (⌘Z)", ink: ink, isSelected: false, size: 21) {
+                PaletteButton(symbol: "arrow.uturn.backward", help: "Undo (⌘Z)", ink: ink,
+                              isSelected: false, width: cell, height: 20) {
                     undoManager?.undo()
                 }
-                PaletteButton(symbol: "arrow.uturn.forward", help: "Redo (⇧⌘Z)", ink: ink, isSelected: false, size: 21) {
+                PaletteButton(symbol: "arrow.uturn.forward", help: "Redo (⇧⌘Z)", ink: ink,
+                              isSelected: false, width: cell, height: 20) {
                     undoManager?.redo()
                 }
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 5)
+        .padding(.vertical, 7)
+        .padding(.horizontal, 4)
         .fixedSize()
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    private var divider: some View {
+        Divider().frame(width: cell - 8)
     }
 
     private var backgroundSymbol: String {
@@ -127,15 +136,16 @@ private struct PaletteButton: View {
     let help: String
     let ink: Color
     let isSelected: Bool
-    var size: CGFloat = 32
+    let width: CGFloat
+    let height: CGFloat
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: max(11, size * 0.42), weight: .medium))
+                .font(.system(size: max(11, height * 0.5), weight: .medium))
                 .foregroundStyle(isSelected ? Color.accentColor : ink)
-                .frame(width: size, height: size * 0.85)
+                .frame(width: width, height: height)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
                         .fill(isSelected ? Color.accentColor.opacity(0.15) : .clear)
