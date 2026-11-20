@@ -37,7 +37,7 @@ public struct Stroke: Codable, Identifiable, Hashable, Sendable {
     /// Color as drawn. For palette strokes this is only a fallback; see `swatch`.
     public var color: RGBA
     /// Palette slot the color came from, so the stroke follows light/dark palettes.
-    /// `nil` for custom colors, which are always shown as drawn.
+    /// `nil` means the stroke is shown exactly as `color`.
     public var swatch: Int?
     /// Line width in canvas units.
     public var width: Double

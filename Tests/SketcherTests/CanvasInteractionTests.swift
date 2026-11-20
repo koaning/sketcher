@@ -95,17 +95,17 @@ import Testing
         h.stroke(Self.ellipse(CGPoint(x: 600, y: 420), 170, 80))
         #expect(h.document.drawing.strokes.count == 3)
 
-        tools.selectSwatch(1); h.settle()  // blue
+        tools.selectSwatch(2); h.settle()  // blue
         h.stroke(Self.line(CGPoint(x: 480, y: 185), CGPoint(x: 715, y: 185)))
         h.stroke(Self.line(CGPoint(x: 695, y: 170), CGPoint(x: 717, y: 185), n: 6, wobble: 0))
         h.stroke(Self.line(CGPoint(x: 695, y: 200), CGPoint(x: 717, y: 185), n: 6, wobble: 0))
-        tools.selectSwatch(2); h.settle()  // red
+        tools.selectSwatch(3); h.settle()  // red
         h.stroke(Self.line(CGPoint(x: 350, y: 260), CGPoint(x: 470, y: 360)))
         h.stroke(Self.line(CGPoint(x: 850, y: 260), CGPoint(x: 730, y: 360)))
-        #expect(h.document.drawing.strokes.last?.swatch == 2)
-        #expect(h.document.drawing.strokes.last?.color == Theme.lightPalette[2])
+        #expect(h.document.drawing.strokes.last?.swatch == 3)
+        #expect(h.document.drawing.strokes.last?.color == Theme.lightPalette[3])
 
-        tools.tool = .marker; tools.selectSwatch(4); h.settle()  // yellow highlighter
+        tools.tool = .marker; tools.selectSwatch(5); h.settle()  // yellow highlighter
         h.stroke(Self.line(CGPoint(x: 500, y: 420), CGPoint(x: 700, y: 420), wobble: 2))
         #expect(h.document.drawing.strokes.last?.tool == .marker)
 
@@ -135,6 +135,22 @@ import Testing
             #expect(h.canvas.theme == .dark)
             try h.snapshot(to: path.replacingOccurrences(of: ".png", with: "-dark.png"))
         }
+    }
+
+    @Test func appearanceSettingOverridesSystem() {
+        let defaults = UserDefaults.standard
+        let previous = defaults.string(forKey: AppearanceSetting.storageKey)
+        defer { defaults.set(previous, forKey: AppearanceSetting.storageKey) }
+
+        let h = Harness()
+        h.window.appearance = NSAppearance(named: .aqua)
+        defaults.set(AppearanceSetting.dark.rawValue, forKey: AppearanceSetting.storageKey)
+        h.settle()
+        #expect(h.canvas.theme == .dark)
+        defaults.set(AppearanceSetting.light.rawValue, forKey: AppearanceSetting.storageKey)
+        h.settle()
+        #expect(h.canvas.theme == .light)
+        defaults.set(AppearanceSetting.system.rawValue, forKey: AppearanceSetting.storageKey)
     }
 
     @Test func panAndZoomMoveTheViewport() {

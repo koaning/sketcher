@@ -17,9 +17,9 @@ final class CanvasNSView: NSView {
     }
 
     var tool: Tool = .pen { didSet { if tool != oldValue { cursorChanged() } } }
-    /// Current ink, already resolved for the theme; `swatch` is its palette slot (if any).
+    /// Current ink, already resolved for the theme; `swatch` is its palette slot.
     var color = Theme.lightPalette[0] { didSet { if color != oldValue { cursorChanged() } } }
-    var swatch: Int? = 0
+    var swatch = 0
     var screenWidth: CGFloat = 3 { didSet { if screenWidth != oldValue { cursorChanged() } } }
     var documentName = "Sketch"
     var theme = Theme.light {
@@ -355,7 +355,7 @@ final class CanvasNSView: NSView {
         case "e": tools.tool = .eraser
         case "[": tools.adjustWidth(by: -1)
         case "]": tools.adjustWidth(by: 1)
-        case "1", "2", "3", "4", "5":
+        case "1", "2", "3", "4", "5", "6":
             tools.selectSwatch(Int(chars)! - 1)
         default:
             super.keyDown(with: event)

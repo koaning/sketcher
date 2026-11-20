@@ -40,7 +40,7 @@ import Testing
         #expect(Theme.lightPalette.count == Theme.darkPalette.count)
     }
 
-    @Test func customColorsStayAsDrawn() {
+    @Test func strokesWithoutSlotStayAsDrawn() {
         let custom = RGBA(0.3, 0.6, 0.9)
         let stroke = Stroke(tool: .pen, color: custom, width: 2, points: [.zero])
         #expect(Theme.light.color(for: stroke) == custom)

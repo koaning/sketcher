@@ -27,18 +27,20 @@ public struct Theme: Equatable, Sendable {
         isDark ? RGBA(1, 1, 1, 0.07) : RGBA(0, 0, 0, 0.07)
     }
 
-    /// Ink on paper: black, blue, red, green, yellow.
+    /// Ink on paper: black, gray, blue, red, green, yellow.
     public static let lightPalette: [RGBA] = [
         RGBA(0.11, 0.11, 0.12),
+        RGBA(0.54, 0.54, 0.56),
         RGBA(0.05, 0.42, 0.88),
         RGBA(0.86, 0.20, 0.20),
         RGBA(0.13, 0.56, 0.32),
         RGBA(0.98, 0.74, 0.10),
     ]
 
-    /// Chalk on slate, slot for slot: white, sky, coral, mint, yellow.
+    /// Chalk on slate, slot for slot: white, gray, sky, coral, mint, yellow.
     public static let darkPalette: [RGBA] = [
         RGBA(0.95, 0.95, 0.93),
+        RGBA(0.62, 0.62, 0.64),
         RGBA(0.42, 0.72, 1.00),
         RGBA(1.00, 0.47, 0.43),
         RGBA(0.38, 0.85, 0.56),

@@ -7,6 +7,7 @@ struct ToolPalette: View {
     @ObservedObject var document: SketchDocument
     let theme: Theme
     @Environment(\.undoManager) private var undoManager
+    @AppStorage(AppearanceSetting.storageKey) private var appearance = AppearanceSetting.system
     private let tools = ToolState.shared
 
     /// Explicit foreground for icons; glass vibrancy can wash out `.primary`.
@@ -53,34 +54,39 @@ struct ToolPalette: View {
                     }
                     .help("Color \(index + 1)")
                 }
-                CustomColorButton(ink: ink, isSelected: tools.swatch == nil) {
-                    ColorPanelController.shared.show()
-                }
-                .help("Custom color")
-
             }
 
             Divider().frame(width: 30)
 
-            Menu {
-                Picker("Background", selection: background) {
-                    Label("Plain", systemImage: "square").tag(CanvasBackground.plain)
-                    Label("Dots", systemImage: "circle.grid.3x3").tag(CanvasBackground.dots)
-                    Label("Grid", systemImage: "grid").tag(CanvasBackground.grid)
+            HStack(spacing: 0) {
+                Menu {
+                    Picker("Background", selection: background) {
+                        Label("Plain", systemImage: "square").tag(CanvasBackground.plain)
+                        Label("Dots", systemImage: "circle.grid.3x3").tag(CanvasBackground.dots)
+                        Label("Grid", systemImage: "grid").tag(CanvasBackground.grid)
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: backgroundSymbol)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(ink)
+                        .frame(width: 21, height: 18)
+                        .contentShape(Rectangle())
                 }
-                .pickerStyle(.inline)
-            } label: {
-                Image(systemName: backgroundSymbol)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ink)
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Background")
+
+                PaletteButton(
+                    symbol: theme.isDark ? "sun.max" : "moon",
+                    help: theme.isDark ? "Light board" : "Dark board",
+                    ink: ink, isSelected: false, size: 21
+                ) {
+                    appearance = theme.isDark ? .light : .dark
+                }
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Background")
 
             HStack(spacing: 0) {
                 PaletteButton(symbol: "arrow.uturn.backward", help: "Undo (⌘Z)", ink: ink, isSelected: false, size: 21) {
@@ -158,44 +164,5 @@ private struct SwatchButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct CustomColorButton: View {
-    let ink: Color
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Circle()
-                .fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center))
-                .frame(width: 14, height: 14)
-                .overlay(Image(systemName: "plus").font(.system(size: 7, weight: .bold)).foregroundStyle(.white))
-                .padding(3)
-                .overlay(Circle().strokeBorder(isSelected ? ink.opacity(0.7) : .clear, lineWidth: 1.5))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// Bridges the shared NSColorPanel to the current tool color.
-@MainActor
-final class ColorPanelController: NSObject {
-    static let shared = ColorPanelController()
-
-    func show() {
-        let panel = NSColorPanel.shared
-        panel.showsAlpha = false
-        panel.color = NSColor(cgColor: ToolState.shared.customColor.cgColor) ?? .gray
-        panel.setTarget(self)
-        panel.setAction(#selector(colorChanged(_:)))
-        panel.orderFront(nil)
-    }
-
-    @objc private func colorChanged(_ sender: NSColorPanel) {
-        guard let c = sender.color.usingColorSpace(.sRGB) else { return }
-        ToolState.shared.selectCustomColor(RGBA(c.redComponent, c.greenComponent, c.blueComponent))
     }
 }

@@ -17,19 +17,19 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | Action | How |
 | --- | --- |
 | Pen / Marker / Eraser | `P` / `M` / `E`, or the strip on the left. Flipping a tablet pen to its eraser end erases. |
-| Colors | `1`–`5`, or the swatches. The rainbow swatch opens the color panel. |
+| Colors | `1`–`6`, or the swatches |
 | Line width | `[` / `]` |
 | Pan | two-finger scroll, space-drag, or middle-drag |
 | Zoom | pinch, ⌘-scroll, ⌘= / ⌘−, ⌘1 actual size, ⌘0 fit to content |
 | Undo / Redo | ⌘Z / ⇧⌘Z, or the arrows in the strip |
 | Background | the dots button in the strip (plain / dots / grid) |
-| Light / Dark | View ▸ Appearance. Defaults to matching the system. |
+| Light / Dark | the moon/sun button in the strip, or View ▸ Appearance (which also has Match System, the default) |
 | Export | File ▸ Export as PNG… (⇧⌘E), Copy as Image (⇧⌘C) |
 | Clear | Edit ▸ Clear Canvas (⇧⌘⌫). Can be undone. |
 
 Boards are saved as `.sketcher` files (JSON) with the usual Mac document features: autosave, versions and Recents.
 
-Light and dark each have their own five colors (ink black / chalk white, blue / sky, red / coral, green / mint, yellow). A stroke remembers which slot it was drawn with, so a board switches cleanly between modes. Custom colors are shown exactly as drawn.
+Light and dark each have their own six colors (ink black / chalk white, gray, blue / sky, red / coral, green / mint, yellow). A stroke remembers which slot it was drawn with, so a board switches cleanly between modes.
 
 ## Layout
 

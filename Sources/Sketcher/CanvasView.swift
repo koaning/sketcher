@@ -5,7 +5,7 @@ struct CanvasView: NSViewRepresentable {
     var drawing: Drawing
     var tool: Tool
     var color: RGBA
-    var swatch: Int?
+    var swatch: Int
     var screenWidth: CGFloat
     var documentName: String
     var theme: Theme

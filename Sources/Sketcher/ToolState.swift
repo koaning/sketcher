@@ -40,9 +40,8 @@ final class ToolState {
     static let eraserRadius: CGFloat = 10
 
     var tool: Tool = .pen
-    /// Selected palette slot, or `nil` when a custom color is active.
-    var swatch: Int? = 0
-    var customColor = RGBA(0.5, 0.5, 0.5)
+    /// Selected palette slot (see `Theme.lightPalette` / `Theme.darkPalette`).
+    var swatch = 0
     var widthIndex = 1
     /// True while a tablet pen is held with its eraser end down.
     var tabletEraserActive = false
@@ -58,19 +57,12 @@ final class ToolState {
     }
 
     func color(in theme: Theme) -> RGBA {
-        if let swatch, theme.palette.indices.contains(swatch) { return theme.palette[swatch] }
-        return customColor
+        theme.palette[swatch]
     }
 
     func selectSwatch(_ index: Int) {
         guard (0..<Self.swatchCount).contains(index) else { return }
         swatch = index
-        if tool == .eraser { tool = .pen }
-    }
-
-    func selectCustomColor(_ color: RGBA) {
-        customColor = color
-        swatch = nil
         if tool == .eraser { tool = .pen }
     }
 
