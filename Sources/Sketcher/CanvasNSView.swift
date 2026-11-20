@@ -1,22 +1,32 @@
 import AppKit
 import SketcherCore
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// The drawing surface: handles pen/mouse/trackpad input, the viewport and rendering.
 ///
 /// The view keeps a local copy of the drawing so committed strokes show up immediately;
 /// every change is reported through `onChange` so the document can record it (with undo).
+/// Selection, clipboard and "Convert to LaTeX" live in `CanvasNSView+Selection.swift`.
 final class CanvasNSView: NSView {
     // MARK: Inputs from SwiftUI
 
     var drawing = Drawing() {
         didSet {
             syncPathCache()
+            pruneSelection()
             needsDisplay = true
         }
     }
 
-    var tool: Tool = .pen { didSet { if tool != oldValue { cursorChanged() } } }
+    var tool: Tool = .pen {
+        didSet {
+            guard tool != oldValue else { return }
+            if tool != .select { selection = [] }
+            cursorChanged()
+        }
+    }
+
     /// Current ink, already resolved for the theme; `swatch` is its palette slot.
     var color = Theme.lightPalette[0] { didSet { if color != oldValue { cursorChanged() } } }
     var swatch = 0
@@ -27,30 +37,68 @@ final class CanvasNSView: NSView {
             guard theme != oldValue else { return }
             needsDisplay = true
             cursorChanged()
+            updateSelectionBar()
         }
     }
+
+    var showsInk = true { didSet { if showsInk != oldValue { layersChanged() } } }
+    var showsMath = true { didSet { if showsMath != oldValue { layersChanged() } } }
 
     /// Called with the new drawing and an undo action name.
     var onChange: ((Drawing, String) -> Void)?
 
+    /// Turns selected handwriting into LaTeX. Swapped out in tests.
+    var recognizer: any LatexRecognizer = ClaudeCLIRecognizer()
+
     // MARK: State
 
-    private(set) var viewport = Viewport()
+    var viewport = Viewport() {
+        didSet { if viewport != oldValue { updateSelectionBar() } }
+    }
     private var didInitialFit = false
 
-    private struct CachedPath {
+    struct CachedPath {
         let path: CGPath
         let bounds: CGRect
     }
 
-    private var pathCache: [UUID: CachedPath] = [:]
+    var pathCache: [UUID: CachedPath] = [:]
 
     private var liveStroke: Stroke?
-    private var erasedIDs: Set<UUID> = []
+    /// Strokes and math items the current eraser drag has touched.
+    var erasedIDs: Set<UUID> = []
     private var lastEraserPoint: CGPoint?
 
+    /// Selected stroke and math item IDs (transient; not part of undo).
+    var selection: Set<UUID> = [] {
+        didSet {
+            guard selection != oldValue else { return }
+            needsDisplay = true
+            updateSelectionBar()
+        }
+    }
+
+    /// The lasso being drawn, in canvas coordinates.
+    var lasso: [CGPoint]?
+    /// Where a selection drag started (canvas coordinates) and how far it has moved.
+    var moveAnchor: CGPoint?
+    var moveOffset = CGVector.zero
+    /// While dragging the resize handle: the fixed corner, the dragged corner's start, and the factor.
+    var scaleAnchor: CGPoint?
+    var scaleStartCorner = CGPoint.zero
+    var scaleFactor: CGFloat = 1
+
+    /// Strokes waiting on the recognizer, keyed by request.
+    var pendingConversions: [UUID: Set<UUID>] = [:]
+    var conversionTasks: [UUID: Task<Void, Never>] = [:]
+    var pendingTimer: Timer?
+    var pendingPhase: CGFloat = 0
+
+    var selectionBar: NSHostingView<SelectionBar>?
+    var mathEditor: NSPopover?
+
     /// Minimum on-screen distance between recorded points; filters jitter without visible loss.
-    private static let minPointSpacing: CGFloat = 1.5
+    static let minPointSpacing: CGFloat = 1.5
 
     private var spaceDown = false
     private var panAnchor: CGPoint?
@@ -81,6 +129,7 @@ final class CanvasNSView: NSView {
     override func layout() {
         super.layout()
         fitInitiallyIfNeeded()
+        updateSelectionBar()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -91,7 +140,7 @@ final class CanvasNSView: NSView {
     private func fitInitiallyIfNeeded() {
         guard !didInitialFit, bounds.width > 0, bounds.height > 0 else { return }
         didInitialFit = true
-        if !drawing.strokes.isEmpty {
+        if !drawing.isEmpty {
             viewport = Viewport.fitting(drawing.contentBounds, in: bounds.size)
         }
         needsDisplay = true
@@ -103,12 +152,26 @@ final class CanvasNSView: NSView {
             seen.insert(stroke.id)
             if pathCache[stroke.id] == nil {
                 pathCache[stroke.id] = CachedPath(path: Smoothing.path(for: stroke.points), bounds: stroke.bounds)
+            } else if pathCache[stroke.id]?.bounds != stroke.bounds {
+                // Moved: same ID, new points.
+                pathCache[stroke.id] = CachedPath(path: Smoothing.path(for: stroke.points), bounds: stroke.bounds)
             }
         }
         if seen.count != pathCache.count {
             pathCache = pathCache.filter { seen.contains($0.key) }
         }
     }
+
+    private func layersChanged() {
+        // Hidden things can't stay selected.
+        pruneSelection()
+        needsDisplay = true
+    }
+
+    /// Strokes on the ink layer that are currently visible.
+    var visibleStrokes: [Stroke] { showsInk ? drawing.strokes : [] }
+    /// Items on the math layer that are currently visible.
+    var visibleMath: [MathItem] { showsMath ? drawing.math : [] }
 
     // MARK: Drawing
 
@@ -122,13 +185,34 @@ final class CanvasNSView: NSView {
         ctx.saveGState()
         ctx.concatenate(viewport.transform)
         let visible = viewport.toCanvas(dirtyRect)
-        for stroke in drawing.strokes where !erasedIDs.contains(stroke.id) {
-            guard let cached = pathCache[stroke.id], cached.bounds.intersects(visible) else { continue }
-            Renderer.draw(stroke, path: cached.path, theme: theme, in: ctx)
+        let preview = selectionPreviewTransform
+        let isTransforming = !preview.isIdentity
+
+        // Math layer, underneath.
+        for var item in visibleMath where !erasedIDs.contains(item.id) {
+            if isTransforming, selection.contains(item.id) { item = previewItem(item, transform: preview) }
+            guard item.bounds.intersects(visible) else { continue }
+            MathRenderer.draw(item, theme: theme, in: ctx)
         }
+
+        // Ink layer, on top.
+        for stroke in visibleStrokes where !erasedIDs.contains(stroke.id) {
+            guard let cached = pathCache[stroke.id] else { continue }
+            let selected = selection.contains(stroke.id)
+            let transformed = selected && isTransforming
+            let bounds = transformed ? cached.bounds.applying(preview) : cached.bounds
+            guard bounds.intersects(visible) else { continue }
+            ctx.saveGState()
+            if transformed { ctx.concatenate(preview) }
+            if selected { drawSelectionHalo(for: stroke, path: cached.path, in: ctx) }
+            Renderer.draw(stroke, path: cached.path, theme: theme, in: ctx)
+            ctx.restoreGState()
+        }
+
         if let liveStroke {
             Renderer.draw(liveStroke, theme: theme, in: ctx)
         }
+        drawSelectionChrome(in: ctx, transform: preview)
         ctx.restoreGState()
     }
 
@@ -184,14 +268,14 @@ final class CanvasNSView: NSView {
     }
 
     /// Invalidates a canvas-space rect (converted to view space, with a margin).
-    private func invalidate(canvasRect: CGRect) {
+    func invalidate(canvasRect: CGRect) {
         guard !canvasRect.isNull else { return }
         setNeedsDisplay(viewport.toView(canvasRect).insetBy(dx: -2, dy: -2))
     }
 
     // MARK: Mouse & pen input
 
-    private func location(of event: NSEvent) -> CGPoint {
+    func location(of event: NSEvent) -> CGPoint {
         convert(event.locationInWindow, from: nil)
     }
 
@@ -217,6 +301,8 @@ final class CanvasNSView: NSView {
             erasedIDs = []
             lastEraserPoint = canvasPoint
             erase(from: canvasPoint, to: canvasPoint)
+        case .select:
+            selectMouseDown(at: canvasPoint, clickCount: event.clickCount)
         }
     }
 
@@ -237,6 +323,8 @@ final class CanvasNSView: NSView {
         } else if let last = lastEraserPoint {
             erase(from: last, to: canvasPoint)
             lastEraserPoint = canvasPoint
+        } else if tool == .select {
+            selectMouseDragged(to: canvasPoint)
         }
     }
 
@@ -260,10 +348,11 @@ final class CanvasNSView: NSView {
             let ids = erasedIDs
             erasedIDs = []
             guard !ids.isEmpty else { return }
-            var updated = drawing
-            updated.strokes.removeAll { ids.contains($0.id) }
+            let updated = drawing.removing(ids)
             drawing = updated
             onChange?(updated, "Erase")
+        } else if tool == .select {
+            selectMouseUp(at: viewport.toCanvas(location(of: event)))
         }
     }
 
@@ -278,12 +367,17 @@ final class CanvasNSView: NSView {
 
     private func erase(from a: CGPoint, to b: CGPoint) {
         let radius = ToolState.eraserRadius / viewport.scale
-        let candidates = drawing.strokes.filter { !erasedIDs.contains($0.id) }
-        let hits = HitTest.strokesTouched(in: candidates, by: a, b, radius: radius)
-        guard !hits.isEmpty else { return }
-        for id in hits {
+        let strokes = visibleStrokes.filter { !erasedIDs.contains($0.id) }
+        let items = visibleMath.filter { !erasedIDs.contains($0.id) }
+        let strokeHits = HitTest.strokesTouched(in: strokes, by: a, b, radius: radius)
+        let mathHits = HitTest.mathItemsTouched(in: items, by: a, b, radius: radius)
+        for id in strokeHits {
             erasedIDs.insert(id)
             if let cached = pathCache[id] { invalidate(canvasRect: cached.bounds) }
+        }
+        for id in mathHits {
+            erasedIDs.insert(id)
+            if let item = drawing.math.first(where: { $0.id == id }) { invalidate(canvasRect: item.bounds) }
         }
     }
 
@@ -353,10 +447,17 @@ final class CanvasNSView: NSView {
         case "p", "b": tools.tool = .pen
         case "m", "h": tools.tool = .marker
         case "e": tools.tool = .eraser
+        case "s": tools.tool = .select
         case "[": tools.adjustWidth(by: -1)
         case "]": tools.adjustWidth(by: 1)
         case "1", "2", "3", "4", "5", "6":
             tools.selectSwatch(Int(chars)! - 1)
+        case "\u{7f}", String(Character(UnicodeScalar(NSDeleteFunctionKey)!)):
+            if selection.isEmpty { super.keyDown(with: event) } else { deleteSelection() }
+        case "\u{1b}":
+            if lasso != nil || moveAnchor != nil || scaleAnchor != nil { cancelSelectionGesture() } else { selection = [] }
+        case "\r":
+            if selectedMathItems.count == 1 { editLatex(nil) } else { super.keyDown(with: event) }
         default:
             super.keyDown(with: event)
         }
@@ -373,7 +474,7 @@ final class CanvasNSView: NSView {
 
     // MARK: Cursor
 
-    private func cursorChanged() {
+    func cursorChanged() {
         window?.invalidateCursorRects(for: self)
         if let window, window.isKeyWindow,
            bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) {
@@ -394,6 +495,8 @@ final class CanvasNSView: NSView {
         case .pen, .marker:
             let fill = tool == .marker ? color.withAlpha(theme.markerAlpha) : color
             return Self.circleCursor(diameter: max(screenWidth, 4), fill: fill)
+        case .select:
+            return .crosshair
         }
     }
 
@@ -437,15 +540,23 @@ final class CanvasNSView: NSView {
     }
 
     @objc func clearCanvas(_ sender: Any?) {
-        guard !drawing.strokes.isEmpty else { return }
+        guard !drawing.isEmpty else { return }
         var updated = drawing
         updated.strokes = []
+        updated.math = []
         drawing = updated
         onChange?(updated, "Clear Canvas")
     }
 
+    /// The selection if there is one, otherwise the whole board.
+    private var exportDrawing: Drawing {
+        guard !selection.isEmpty else { return drawing }
+        let fragment = drawing.fragment(selection)
+        return Drawing(strokes: fragment.strokes, math: fragment.math, background: drawing.background)
+    }
+
     @objc func copyAsImage(_ sender: Any?) {
-        guard let png = Renderer.pngData(for: drawing, theme: theme) else {
+        guard let png = Renderer.pngData(for: exportDrawing, theme: theme) else {
             NSSound.beep()
             return
         }

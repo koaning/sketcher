@@ -4,7 +4,7 @@ import SketcherCore
 import SwiftUI
 
 enum Tool: String, CaseIterable, Identifiable {
-    case pen, marker, eraser
+    case pen, marker, eraser, select
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pen: "pencil.tip"
         case .marker: "highlighter"
         case .eraser: "eraser"
+        case .select: "lasso"
         }
     }
 
@@ -21,6 +22,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pen: "Pen (P)"
         case .marker: "Marker (M)"
         case .eraser: "Eraser (E)"
+        case .select: "Select (S)"
         }
     }
 }
@@ -46,11 +48,15 @@ final class ToolState {
     /// True while a tablet pen is held with its eraser end down.
     var tabletEraserActive = false
 
+    /// Layer visibility (View menu). Hidden layers are skipped by drawing, selection and the eraser.
+    var showsInk = true
+    var showsMath = true
+
     var effectiveTool: Tool { tabletEraserActive ? .eraser : tool }
 
     func screenWidth(for tool: Tool) -> CGFloat {
         switch tool {
-        case .pen: Self.penWidths[widthIndex]
+        case .pen, .select: Self.penWidths[widthIndex]
         case .marker: Self.markerWidths[widthIndex]
         case .eraser: Self.eraserRadius * 2
         }
@@ -63,7 +69,7 @@ final class ToolState {
     func selectSwatch(_ index: Int) {
         guard (0..<Self.swatchCount).contains(index) else { return }
         swatch = index
-        if tool == .eraser { tool = .pen }
+        if tool == .eraser || tool == .select { tool = .pen }
     }
 
     func adjustWidth(by delta: Int) {

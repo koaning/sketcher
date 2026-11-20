@@ -35,6 +35,13 @@ struct SketcherCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Divider()
+            Button("Convert to LaTeX") { send(#selector(CanvasNSView.convertToLatex(_:))) }
+                .keyboardShortcut("l", modifiers: .command)
+            Button("Edit LaTeX…") { send(#selector(CanvasNSView.editLatex(_:))) }
+            Button("Revert to Ink") { send(#selector(CanvasNSView.revertToInk(_:))) }
+            Button("Copy LaTeX") { send(#selector(CanvasNSView.copyLatex(_:))) }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+            Divider()
             Button("Clear Canvas") { send(#selector(CanvasNSView.clearCanvas(_:))) }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
         }
@@ -49,6 +56,9 @@ struct SketcherCommands: Commands {
             Button("Zoom to Fit") { send(#selector(CanvasNSView.zoomToFit(_:))) }
                 .keyboardShortcut("0", modifiers: .command)
             Divider()
+            Toggle("Show Math Layer", isOn: layerBinding(\.showsMath))
+            Toggle("Show Ink Layer", isOn: layerBinding(\.showsInk))
+            Divider()
             Picker("Appearance", selection: $appearance) {
                 ForEach(AppearanceSetting.allCases) { Text($0.title).tag($0) }
             }
@@ -59,10 +69,18 @@ struct SketcherCommands: Commands {
             Button("Pen") { ToolState.shared.tool = .pen }
             Button("Marker") { ToolState.shared.tool = .marker }
             Button("Eraser") { ToolState.shared.tool = .eraser }
+            Button("Select") { ToolState.shared.tool = .select }
             Divider()
             Button("Thinner") { ToolState.shared.adjustWidth(by: -1) }
             Button("Thicker") { ToolState.shared.adjustWidth(by: 1) }
         }
+    }
+
+    private func layerBinding(_ keyPath: ReferenceWritableKeyPath<ToolState, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { ToolState.shared[keyPath: keyPath] },
+            set: { ToolState.shared[keyPath: keyPath] = $0 }
+        )
     }
 
     private func send(_ action: Selector) {

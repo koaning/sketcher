@@ -25,11 +25,8 @@ struct ToolPalette: View {
                         symbol: tool.symbol, help: tool.label, ink: ink,
                         isSelected: isSelected, width: cell, height: 24,
                         glyph: tool == .marker ? AnyView(
-                            HighlighterGlyph(
-                                ink: isSelected ? .accentColor : ink,
-                                swipe: Color(cgColor: theme.palette[theme.palette.count - 1].cgColor)
-                            )
-                            .frame(width: 19, height: 19)
+                            HighlighterGlyph(ink: isSelected ? .accentColor : ink)
+                                .frame(width: 19, height: 19)
                         ) : nil
                     ) {
                         tools.tool = tool
@@ -173,27 +170,20 @@ private struct PaletteButton: View {
     }
 }
 
-/// A chisel-tip highlighter over a yellow swipe, drawn on a 24×24 grid.
+/// A chisel-tip highlighter, drawn on a 24×24 grid.
 /// (SF Symbols' "highlighter" reads more like a pencil at this size.)
 struct HighlighterGlyph: View {
     let ink: Color
-    let swipe: Color
 
     var body: some View {
         Canvas { ctx, size in
             let s = min(size.width, size.height) / 24
             ctx.scaleBy(x: s, y: s)
 
-            // The swipe it leaves behind.
-            ctx.fill(
-                Path(roundedRect: CGRect(x: 2, y: 18.5, width: 20, height: 4.5), cornerRadius: 1.5),
-                with: .color(swipe.opacity(0.85))
-            )
-
             // The marker, tilted with its tip down-left.
             var pen = ctx
-            // Pivot chosen so the tilted barrel stays inside the 24×24 grid (no clipped top).
-            pen.translateBy(x: 13.5, y: 10.5)
+            // Pivot chosen so the tilted marker sits centered in the 24×24 grid.
+            pen.translateBy(x: 12.5, y: 12.5)
             pen.rotate(by: .degrees(40))
             pen.translateBy(x: -12, y: -9)
 

@@ -58,3 +58,63 @@ public enum HitTest {
         strokes.filter { stroke($0, touchedBy: e1, e2, radius: radius) }.map(\.id)
     }
 }
+
+// MARK: Lasso selection
+
+extension HitTest {
+    /// Even-odd point-in-polygon test. The polygon is closed implicitly.
+    public static func contains(polygon: [CGPoint], point p: CGPoint) -> Bool {
+        guard polygon.count >= 3 else { return false }
+        var inside = false
+        var j = polygon.count - 1
+        for i in 0..<polygon.count {
+            let a = polygon[i], b = polygon[j]
+            if (a.y > p.y) != (b.y > p.y),
+               p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                inside.toggle()
+            }
+            j = i
+        }
+        return inside
+    }
+
+    /// Fraction of a stroke's points that must fall inside the lasso for it to be picked up.
+    public static let lassoThreshold: Double = 0.5
+
+    /// Strokes mostly inside the lasso.
+    public static func strokesInLasso(_ lasso: [CGPoint], strokes: [Stroke]) -> [Stroke.ID] {
+        guard lasso.count >= 3 else { return [] }
+        let box = lasso.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+        return strokes.filter { stroke in
+            guard stroke.bounds.intersects(box), !stroke.points.isEmpty else { return false }
+            let inside = stroke.points.reduce(0) { $0 + (contains(polygon: lasso, point: $1) ? 1 : 0) }
+            return Double(inside) / Double(stroke.points.count) >= lassoThreshold
+        }.map(\.id)
+    }
+
+    /// Math items whose center is inside the lasso.
+    public static func mathItemsInLasso(_ lasso: [CGPoint], items: [MathItem]) -> [MathItem.ID] {
+        items.filter { contains(polygon: lasso, point: CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) }.map(\.id)
+    }
+
+    /// The topmost math item under `p` (with some slack), if any.
+    public static func mathItem(at p: CGPoint, in items: [MathItem], slack: CGFloat = 0) -> MathItem.ID? {
+        items.last { $0.bounds.insetBy(dx: -slack, dy: -slack).contains(p) }?.id
+    }
+
+    /// Math items the eraser segment passes over.
+    public static func mathItemsTouched(in items: [MathItem], by e1: CGPoint, _ e2: CGPoint, radius: CGFloat) -> [MathItem.ID] {
+        items.filter { item in
+            let r = item.bounds.insetBy(dx: -radius, dy: -radius)
+            if r.contains(e1) || r.contains(e2) { return true }
+            let corners = [
+                CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY),
+            ]
+            for i in 0..<4 where segmentsIntersect(e1, e2, corners[i], corners[(i + 1) % 4]) {
+                return true
+            }
+            return false
+        }.map(\.id)
+    }
+}

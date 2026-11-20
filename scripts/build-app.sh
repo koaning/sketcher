@@ -19,6 +19,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Sketcher" "$APP/Contents/MacOS/Sketcher"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Math fonts for the LaTeX layer (see Vendor/SwiftMath/README.md for why they live here).
+cp -R Vendor/SwiftMath/Sources/SwiftMath/mathFonts.bundle "$APP/Contents/Resources/"
 
 codesign --force --sign - "$APP" >/dev/null
 echo "Built $APP"
