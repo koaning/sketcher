@@ -53,8 +53,18 @@ public struct Theme: Equatable, Sendable {
 
     /// The color a stroke shows in this theme (before marker translucency).
     public func color(for stroke: Stroke) -> RGBA {
-        if let slot = stroke.swatch, palette.indices.contains(slot) { return palette[slot] }
-        return stroke.color
+        color(swatch: stroke.swatch, fallback: stroke.color)
+    }
+
+    /// The color a math item shows in this theme.
+    public func color(for item: MathItem) -> RGBA {
+        color(swatch: item.swatch, fallback: item.color)
+    }
+
+    /// Palette color for `swatch`, or `fallback` for custom colors.
+    public func color(swatch: Int?, fallback: RGBA) -> RGBA {
+        if let slot = swatch, palette.indices.contains(slot) { return palette[slot] }
+        return fallback
     }
 
     /// Final stroke color including marker translucency.

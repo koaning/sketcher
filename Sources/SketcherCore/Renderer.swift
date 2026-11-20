@@ -78,7 +78,15 @@ public enum Renderer {
         draw(stroke, path: Smoothing.path(for: stroke.points), theme: theme, in: ctx)
     }
 
-    /// Renders all strokes onto a paper-colored bitmap cropped to the content (plus padding).
+    /// Draws both layers: math first, ink on top. Assumes canvas coordinates.
+    public static func drawLayers(of drawing: Drawing, theme: Theme, in ctx: CGContext) {
+        for item in drawing.math {
+            MathRenderer.draw(item, theme: theme, in: ctx)
+        }
+        draw(drawing.strokes.map { ($0, Smoothing.path(for: $0.points)) }, theme: theme, in: ctx)
+    }
+
+    /// Renders both layers onto a paper-colored bitmap cropped to the content (plus padding).
     public static func image(
         for drawing: Drawing, theme: Theme = .light, scale: CGFloat = 2, padding: CGFloat = 32
     ) -> CGImage? {
@@ -100,12 +108,14 @@ public enum Renderer {
         ctx.translateBy(x: 0, y: CGFloat(height))
         ctx.scaleBy(x: scale, y: -scale)
         ctx.translateBy(x: -rect.minX, y: -rect.minY)
-        draw(drawing.strokes.map { ($0, Smoothing.path(for: $0.points)) }, theme: theme, in: ctx)
+        drawLayers(of: drawing, theme: theme, in: ctx)
         return ctx.makeImage()
     }
 
-    public static func pngData(for drawing: Drawing, theme: Theme = .light, scale: CGFloat = 2) -> Data? {
-        guard let image = image(for: drawing, theme: theme, scale: scale) else { return nil }
+    public static func pngData(
+        for drawing: Drawing, theme: Theme = .light, scale: CGFloat = 2, padding: CGFloat = 32
+    ) -> Data? {
+        guard let image = image(for: drawing, theme: theme, scale: scale, padding: padding) else { return nil }
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
             return nil
