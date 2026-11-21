@@ -130,6 +130,50 @@ import Testing
         #expect(Smoothing.path(for: pts).currentPoint == pts.last)
         #expect(!Smoothing.path(for: [CGPoint(x: 1, y: 1)]).isEmpty)
     }
+
+    @Test func straightLinesSnapTo15Degrees() {
+        let o = CGPoint(x: 10, y: 20)
+        func angle(_ p: CGPoint) -> Double { atan2(p.y - o.y, p.x - o.x) * 180 / .pi }
+
+        // Nearly horizontal: exactly horizontal, keeping its horizontal reach.
+        let flat = Snapping.angleSnapped(from: o, to: CGPoint(x: 110, y: 23))
+        #expect(flat.y == o.y)
+        #expect(abs(flat.x - 110) < 0.01)
+        // Nearly vertical (upward) stays exactly vertical.
+        #expect(Snapping.angleSnapped(from: o, to: CGPoint(x: 12, y: -80)).x == o.x)
+
+        let p44 = CGPoint(x: o.x + 100 * cos(44 * .pi / 180), y: o.y + 100 * sin(44 * .pi / 180))
+        #expect(abs(angle(Snapping.angleSnapped(from: o, to: p44)) - 45) < 1e-9)
+        let p31 = CGPoint(x: o.x - 100 * cos(31 * .pi / 180), y: o.y + 100 * sin(31 * .pi / 180))
+        #expect(abs(angle(Snapping.angleSnapped(from: o, to: p31)) - 150) < 1e-9)
+
+        #expect(Snapping.angleSnapped(from: o, to: o) == o)
+    }
+
+    @Test func gridStepFollowsZoom() {
+        #expect(Snapping.gridStep(atScale: 1) == 24)
+        #expect(Snapping.gridStep(atScale: 0.4) == 48)
+        #expect(Snapping.gridStep(atScale: 0.2) == 96)
+        #expect(Snapping.toGrid(CGPoint(x: 37, y: -13), step: 24) == CGPoint(x: 48, y: -24))
+    }
+
+    @Test func gridLinesJoinGridPoints() {
+        // ⌥: both ends on the grid, any angle.
+        #expect(Snapping.line(from: CGPoint(x: 5, y: 30), to: CGPoint(x: 70, y: 95), snapAngle: false, gridStep: 24)
+            == [CGPoint(x: 0, y: 24), CGPoint(x: 72, y: 96)])
+        // A click on its own is a dot on the nearest grid point.
+        #expect(Snapping.line(from: CGPoint(x: 5, y: 30), to: CGPoint(x: 6, y: 31), snapAngle: false, gridStep: 24)
+            == [CGPoint(x: 0, y: 24)])
+        // ⇧⌥: horizontal and diagonal lines end on the grid too…
+        #expect(Snapping.line(from: CGPoint(x: 5, y: 30), to: CGPoint(x: 100, y: 36), snapAngle: true, gridStep: 24)
+            == [CGPoint(x: 0, y: 24), CGPoint(x: 96, y: 24)])
+        #expect(Snapping.line(from: CGPoint(x: 1, y: 1), to: CGPoint(x: 70, y: 74), snapAngle: true, gridStep: 24)
+            == [CGPoint(x: 0, y: 0), CGPoint(x: 72, y: 72)])
+        // …while 30° keeps its angle, starting on the grid.
+        let p = Snapping.line(from: CGPoint(x: 1, y: 1), to: CGPoint(x: 100, y: 57), snapAngle: true, gridStep: 24)
+        #expect(p[0] == .zero)
+        #expect(abs(atan2(p[1].y, p[1].x) * 180 / .pi - 30) < 1e-9)
+    }
 }
 
 @Suite struct RendererTests {

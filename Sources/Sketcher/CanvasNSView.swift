@@ -65,6 +65,9 @@ final class CanvasNSView: NSView {
     var pathCache: [UUID: CachedPath] = [:]
 
     private var liveStroke: Stroke?
+    /// Snapping keys held during the live stroke: ⇧ gives a straight line at 15° steps,
+    /// ⌥ a straight line between grid points. Either way it shows (and commits) as a line.
+    private var lineModifiers: NSEvent.ModifierFlags = []
     /// Strokes and math items the current eraser drag has touched.
     var erasedIDs: Set<UUID> = []
     private var lastEraserPoint: CGPoint?
@@ -214,8 +217,8 @@ final class CanvasNSView: NSView {
             items.append(item)
         }
         // The live stroke joins its color's highlight layer, so it is flat while drawing too.
-        if let liveStroke {
-            items.append((liveStroke, Smoothing.path(for: liveStroke.points)))
+        if let stroke = displayedLiveStroke {
+            items.append((stroke, Smoothing.path(for: stroke.points)))
         }
         Renderer.draw(items, theme: theme, in: ctx)
         drawSelectionChrome(in: ctx, transform: preview)
@@ -224,8 +227,7 @@ final class CanvasNSView: NSView {
 
     private func drawBackgroundPattern(in ctx: CGContext, rect: CGRect) {
         guard drawing.background != .plain else { return }
-        var step: CGFloat = 24
-        while step * viewport.scale < 12 { step *= 2 }
+        let step = Snapping.gridStep(atScale: viewport.scale)
 
         let area = viewport.toCanvas(rect)
         let startX = (area.minX / step).rounded(.down) * step
@@ -302,6 +304,7 @@ final class CanvasNSView: NSView {
                 width: screenWidth / viewport.scale,
                 points: [canvasPoint]
             )
+            lineModifiers = Self.lineModifiers(of: event)
             invalidate(canvasRect: liveStroke!.bounds)
         case .eraser:
             erasedIDs = []
@@ -320,12 +323,21 @@ final class CanvasNSView: NSView {
         }
         let canvasPoint = viewport.toCanvas(p)
         if var stroke = liveStroke {
+            let wasStraight = !lineModifiers.isEmpty
+            lineModifiers = Self.lineModifiers(of: event)
+            let before = wasStraight || !lineModifiers.isEmpty ? displayedLiveStroke?.bounds : nil
             let last = stroke.points[stroke.points.count - 1]
             let minDistance = Self.minPointSpacing / viewport.scale
             guard hypot(canvasPoint.x - last.x, canvasPoint.y - last.y) >= minDistance else { return }
             stroke.points.append(canvasPoint)
             liveStroke = stroke
-            invalidateLiveTail()
+            if let before {
+                // A straight line moves as a whole: redraw where it was and where it is.
+                let after = displayedLiveStroke?.bounds ?? .null
+                invalidate(canvasRect: before.union(after).insetBy(dx: -stroke.width, dy: -stroke.width))
+            } else {
+                invalidateLiveTail()
+            }
         } else if let last = lastEraserPoint {
             erase(from: last, to: canvasPoint)
             lastEraserPoint = canvasPoint
@@ -344,7 +356,10 @@ final class CanvasNSView: NSView {
             if let last = stroke.points.last, last != end {
                 stroke.points.append(end)
             }
+            lineModifiers = Self.lineModifiers(of: event)
+            stroke.points = straightened(stroke.points)
             liveStroke = nil
+            lineModifiers = []
             var updated = drawing
             updated.strokes.append(stroke)
             drawing = updated
@@ -360,6 +375,28 @@ final class CanvasNSView: NSView {
         } else if tool == .select {
             selectMouseUp(at: viewport.toCanvas(location(of: event)))
         }
+    }
+
+    static func lineModifiers(of event: NSEvent) -> NSEvent.ModifierFlags {
+        event.modifierFlags.intersection([.shift, .option])
+    }
+
+    /// The live stroke as drawn: a straight line while ⇧ or ⌥ is held.
+    private var displayedLiveStroke: Stroke? {
+        guard var stroke = liveStroke else { return nil }
+        stroke.points = straightened(stroke.points)
+        return stroke
+    }
+
+    /// The points as they should be drawn for the held snapping keys: unchanged when none are held,
+    /// otherwise a line from the first point to the last, snapped to 15° (⇧) and/or the visible grid (⌥).
+    private func straightened(_ points: [CGPoint]) -> [CGPoint] {
+        guard !lineModifiers.isEmpty, let first = points.first, let last = points.last else { return points }
+        return Snapping.line(
+            from: first, to: last,
+            snapAngle: lineModifiers.contains(.shift),
+            gridStep: lineModifiers.contains(.option) ? Snapping.gridStep(atScale: viewport.scale) : nil
+        )
     }
 
     /// Redraws just the region around the newest points of the live stroke.
@@ -467,6 +504,18 @@ final class CanvasNSView: NSView {
         default:
             super.keyDown(with: event)
         }
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        let modifiers = Self.lineModifiers(of: event)
+        if let stroke = liveStroke, modifiers != lineModifiers {
+            // Pressing or releasing ⇧/⌥ mid-stroke switches between freehand and a straight line.
+            let before = displayedLiveStroke?.bounds ?? .null
+            lineModifiers = modifiers
+            let after = displayedLiveStroke?.bounds ?? .null
+            invalidate(canvasRect: before.union(after).insetBy(dx: -stroke.width, dy: -stroke.width))
+        }
+        super.flagsChanged(with: event)
     }
 
     override func keyUp(with event: NSEvent) {

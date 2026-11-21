@@ -38,18 +38,18 @@ import Testing
             hosting.layoutSubtreeIfNeeded()
         }
 
-        @MainActor func event(_ type: NSEvent.EventType, at p: CGPoint) -> NSEvent {
+        @MainActor func event(_ type: NSEvent.EventType, at p: CGPoint, flags: NSEvent.ModifierFlags = []) -> NSEvent {
             // Canvas is flipped; window coordinates are y-up.
             let windowPoint = canvas.convert(p, to: nil)
-            return NSEvent.mouseEvent(with: type, location: windowPoint, modifierFlags: [], timestamp: 0,
+            return NSEvent.mouseEvent(with: type, location: windowPoint, modifierFlags: flags, timestamp: 0,
                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                                       clickCount: 1, pressure: 1)!
         }
 
-        @MainActor func stroke(_ points: [CGPoint]) {
-            canvas.mouseDown(with: event(.leftMouseDown, at: points[0]))
-            for p in points.dropFirst() { canvas.mouseDragged(with: event(.leftMouseDragged, at: p)) }
-            canvas.mouseUp(with: event(.leftMouseUp, at: points[points.count - 1]))
+        @MainActor func stroke(_ points: [CGPoint], flags: NSEvent.ModifierFlags = []) {
+            canvas.mouseDown(with: event(.leftMouseDown, at: points[0], flags: flags))
+            for p in points.dropFirst() { canvas.mouseDragged(with: event(.leftMouseDragged, at: p, flags: flags)) }
+            canvas.mouseUp(with: event(.leftMouseUp, at: points[points.count - 1], flags: flags))
             settle()
         }
 
@@ -135,6 +135,52 @@ import Testing
             #expect(h.canvas.theme == .dark)
             try h.snapshot(to: path.replacingOccurrences(of: ".png", with: "-dark.png"))
         }
+    }
+
+    @Test func shiftDrawsStraightLines() {
+        let tools = ToolState.shared
+        tools.tool = .pen
+        let h = Harness()
+        let wobbly = Self.line(CGPoint(x: 200, y: 300), CGPoint(x: 600, y: 315), wobble: 6)
+
+        h.stroke(wobbly)
+        #expect(h.document.drawing.strokes.last!.points.count > 10)
+
+        h.stroke(wobbly, flags: .shift)
+        let line = h.document.drawing.strokes.last!.points
+        #expect(line.count == 2)
+        #expect(line[0].y == line[1].y)  // snapped to horizontal
+        #expect(line[1].x > line[0].x + 50)
+
+        // Shift released before letting go: the freehand stroke is kept.
+        let start = wobbly[0], end = wobbly[wobbly.count - 1]
+        h.canvas.mouseDown(with: h.event(.leftMouseDown, at: start, flags: .shift))
+        for p in wobbly.dropFirst() { h.canvas.mouseDragged(with: h.event(.leftMouseDragged, at: p, flags: .shift)) }
+        h.canvas.mouseUp(with: h.event(.leftMouseUp, at: end))
+        h.settle()
+        #expect(h.document.drawing.strokes.count == 3)
+        #expect(h.document.drawing.strokes.last!.points.count > 10)
+    }
+
+    @Test func optionSnapsLinesToTheGrid() {
+        let tools = ToolState.shared
+        tools.tool = .pen
+        let h = Harness()
+        let step = Snapping.gridStep(atScale: h.canvas.viewport.scale)
+        func onGrid(_ p: CGPoint) -> Bool {
+            abs(p.x / step - (p.x / step).rounded()) < 1e-6 && abs(p.y / step - (p.y / step).rounded()) < 1e-6
+        }
+
+        h.stroke(Self.line(CGPoint(x: 203, y: 309), CGPoint(x: 590, y: 437), wobble: 6), flags: .option)
+        let line = h.document.drawing.strokes.last!.points
+        #expect(line.count == 2)
+        #expect(line.allSatisfy(onGrid))
+
+        h.stroke(Self.line(CGPoint(x: 203, y: 309), CGPoint(x: 590, y: 320), wobble: 6), flags: [.shift, .option])
+        let flat = h.document.drawing.strokes.last!.points
+        #expect(flat.count == 2)
+        #expect(flat.allSatisfy(onGrid))
+        #expect(flat[0].y == flat[1].y)
     }
 
     @Test func appearanceSettingOverridesSystem() {

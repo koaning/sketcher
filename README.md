@@ -27,6 +27,8 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | Action | How |
 | --- | --- |
 | Pen / Marker / Eraser | `P` / `M` / `E`, or the strip on the left. Flipping a tablet pen to its eraser end erases. |
+| Straight line | Hold ⇧ while drawing with the pen or marker. The line snaps to 15° steps; let go of ⇧ mid-stroke to go back to freehand. |
+| Snap to grid | Hold ⌥ while drawing for a straight line from grid point to grid point (the dots or grid you see; on a plain background the same spacing applies). Add ⇧ to also keep 15° angles. |
 | Select | `S` (the lasso). Draw a loop around strokes or math, then drag to move, or drag the round handle on the corner to resize. ⌫ deletes, ⌘X / ⌘C / ⌘V cut, copy and paste, ⌘A selects everything, Esc deselects. Right-click for the same actions. |
 | Convert to LaTeX | Select handwriting, then the **LaTeX** button above it (or ⌘L). Claude reads it and the typeset math takes its place. |
 | Edit LaTeX | Double-click a math item, or select it and press Return. ⌘↩ to apply. |
