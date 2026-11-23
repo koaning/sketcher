@@ -1,4 +1,4 @@
-import type { EmbedItem } from "../../src/plugins/sketcher/sketcher.ts";
+import type { EmbedItem, LinkItem } from "../../src/plugins/sketcher/sketcher.ts";
 
 let next = 0;
 
@@ -26,3 +26,14 @@ export const cells = (entries: Record<string, string | null>) =>
   new Map(
     Object.entries(entries).map(([name, code]) => [name, { id: `id-${name}`, code }]),
   );
+
+/** A link between two cards that brought `helpers` along. */
+export function link(
+  from: EmbedItem,
+  to: EmbedItem,
+  helpers: { name: string; code: string }[] = [],
+  askId = "link-ask",
+  id = `L${++next}`,
+): LinkItem {
+  return { id, from: from.id, to: to.id, label: "", data: { askId, helpers } };
+}

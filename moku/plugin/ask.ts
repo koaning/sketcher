@@ -84,9 +84,12 @@ export const Answer = Schema.Struct({
 });
 export type Answer = typeof Answer.Type;
 
-/** Sends the pictures and request text to the dev server and returns Claude's raw reply. */
+/**
+ * Sends the pictures and request text to the dev server and returns Claude's raw reply. `mode`
+ * picks the instructions: writing a cell from a sketch, or connecting two cells.
+ */
 export type Transport = (
-  body: { png: string; context: string; text: string },
+  body: { png: string; context: string; text: string; mode?: "cell" | "connect" },
   signal: AbortSignal,
 ) => Promise<ClaudeReply>;
 
@@ -263,16 +266,214 @@ export async function run(
   return first;
 }
 
-async function once(
-  request: Request,
+// MARK: Connecting two cells
+
+/** A helper cell a connection brings along: glue code with no card of its own. */
+export interface HelperCell {
+  readonly name: string;
+  readonly code: string;
+}
+
+/** A wire drawn from one card to another, and what the person wants it to do. */
+export interface ConnectRequest {
+  readonly prompt: string;
+  /** The whole board with both cards outlined, as a base64 PNG. */
+  readonly context: string;
+  readonly source: CellContext;
+  readonly sink: CellContext;
+  readonly cells: readonly CellContext[];
+  readonly variables: readonly VariableContext[];
+  /** Helper cells the connection has now, when it's asked about again (or undone). */
+  readonly helpers: readonly HelperCell[];
+  /** `disconnect`: undo the connection instead. */
+  readonly mode: "connect" | "disconnect";
+}
+
+/** What Claude answers to a connect request, as `ask.json`'s `connect.schema` describes it. */
+export const ConnectAnswer = Schema.Struct({
+  sink_code: Schema.String,
+  /** Empty when the source stays as it is. */
+  source_code: Schema.String,
+  helpers: Schema.Array(Update),
+  label: Schema.String,
+  defines: Schema.Array(Schema.String),
+});
+export type ConnectAnswer = typeof ConnectAnswer.Type;
+
+const identifiers = (code: string): Set<string> =>
+  new Set(code.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []);
+
+/** Names other cells define, apart from the two being connected and the connection's helpers. */
+function connectGlobals(request: ConnectRequest): Set<string> {
+  const own = new Set([
+    request.source.name,
+    request.sink.name,
+    ...request.helpers.map((h) => h.name),
+  ]);
+  const names = new Set<string>();
+  for (const cell of request.cells) {
+    if (own.has(cell.name)) continue;
+    for (const name of cell.defs) names.add(name);
+  }
+  return names;
+}
+
+/** The text part of a connect request. */
+export function describeConnect(
+  request: ConnectRequest,
+  note: string | null = null,
+): string {
+  const { source, sink } = request;
+  const asked = request.prompt.trim();
+  const glob = [...connectGlobals(request)].sort();
+  const lines: string[] =
+    request.mode === "disconnect"
+      ? [
+          `Request: remove the connection from \`${source.name}\` to \`${sink.name}\`.`,
+          "",
+          `Mode: disconnect. Rewrite \`${sink.name}\` so it no longer reads anything from \`${source.name}\`${
+            request.helpers.length > 0
+              ? ` or from the helper cells ${request.helpers.map((h) => `\`${h.name}\``).join(", ")} (they are being deleted)`
+              : ""
+          }, keeping what it shows otherwise. Answer with no helpers, an empty source_code and an empty label.`,
+        ]
+      : [
+          `Request: ${asked || "(none: pick the most useful way for the source to drive the sink)"}`,
+          "",
+          `Mode: connect. A wire was drawn from the cell \`${source.name}\` (the source) to the cell \`${sink.name}\` (the sink): the sink must start using the source.`,
+          `The source defines: ${source.defs.join(", ") || "(nothing yet: give what it shows a global name in source_code)"}.`,
+          request.helpers.length > 0
+            ? `The connection has these helper cells now: ${request.helpers.map((h) => `\`${h.name}\``).join(", ")}. List the ones to keep (rewritten as needed) under helpers; the rest are deleted.`
+            : "",
+        ];
+  lines.push(
+    "",
+    `Globals of other cells (use them, never assign them): ${glob.join(", ") || "(none)"}`,
+  );
+  if (request.variables.length > 0) {
+    lines.push("", "Variables in the running kernel:");
+    for (const v of request.variables.slice(0, 80)) {
+      const preview = v.preview
+        ? ` = ${v.preview.length > 120 ? `${v.preview.slice(0, 119)}…` : v.preview}`
+        : "";
+      lines.push(`- ${v.name}${v.type ? `: ${v.type}` : ""}${preview}`);
+    }
+  }
+  const close = new Set([
+    source.name,
+    sink.name,
+    ...request.helpers.map((h) => h.name),
+  ]);
+  let budget = BUDGET;
+  lines.push("", "Other cells, in notebook order:");
+  for (const cell of request.cells) {
+    if (close.has(cell.name)) continue;
+    let code = cell.code;
+    if (code.length > budget) code = `${code.split("\n").slice(0, 6).join("\n")}\n# …`;
+    budget = Math.max(0, budget - code.length);
+    lines.push(
+      `### ${cell.name}${cell.defs.length ? ` (defines ${cell.defs.join(", ")})` : ""}`,
+      "```python",
+      code,
+      "```",
+    );
+  }
+  lines.push("", `Source \`${source.name}\`:`, "```python", source.code, "```");
+  for (const h of request.helpers)
+    lines.push("", `Helper \`${h.name}\`:`, "```python", h.code, "```");
+  lines.push("", `Sink \`${sink.name}\`:`, "```python", sink.code, "```");
+  if (note) lines.push("", note);
+  return lines.filter((l, i, all) => l !== "" || all[i - 1] !== "").join("\n");
+}
+
+/** Why a connect answer can't be used as it is, or null if it can. */
+export function connectProblem(
+  answer: ConnectAnswer,
+  request: ConnectRequest,
+  taken: (name: string) => boolean = () => false,
+): string | null {
+  if (!answer.sink_code.trim())
+    return `The code for \`${request.sink.name}\` was empty.`;
+  const sourceNames = new Set([
+    ...request.source.defs,
+    ...(answer.source_code.trim() ? answer.defines : []),
+  ]);
+  if (request.mode === "disconnect") {
+    const still = [...identifiers(answer.sink_code)].filter((n) =>
+      request.source.defs.includes(n),
+    );
+    return still.length > 0
+      ? `\`${request.sink.name}\` still reads ${still.map((n) => `\`${n}\``).join(", ")} from \`${request.source.name}\`.`
+      : null;
+  }
+  const reads = identifiers(
+    [answer.sink_code, ...answer.helpers.map((h) => h.code)].join("\n"),
+  );
+  if (![...sourceNames].some((n) => reads.has(n))) {
+    return `Nothing reads from \`${request.source.name}\`: \`${request.sink.name}\` (directly, or through a helper cell) must use one of ${[...sourceNames].map((n) => `\`${n}\``).join(", ") || "the names the source defines (give it one in source_code)"}.`;
+  }
+  const own = new Set([
+    request.source.name,
+    request.sink.name,
+    ...request.helpers.map((h) => h.name),
+  ]);
+  for (const h of answer.helpers) {
+    if (!isIdentifier(h.name) || h.name.startsWith("sketcher_"))
+      return `\`${h.name}\` isn't a usable helper cell name: use a snake_case Python identifier.`;
+    if (!own.has(h.name) && taken(h.name))
+      return `A cell called \`${h.name}\` already exists: give the helper another name.`;
+    if (!h.code.trim()) return `The helper \`${h.name}\` was empty.`;
+  }
+  const clash = answer.defines.filter((name) => connectGlobals(request).has(name));
+  if (clash.length > 0) {
+    return `The code assigns ${clash.map((n) => `\`${n}\``).join(", ")}, which other cells already define. Use them as they are, or pick new names (a leading underscore keeps a name private to its cell).`;
+  }
+  return null;
+}
+
+/** Calls Claude through `transport` to connect (or disconnect) two cells, with one retry. */
+export async function runConnect(
+  request: ConnectRequest,
+  transport: Transport,
+  signal: AbortSignal,
+  taken: (name: string) => boolean = () => false,
+): Promise<ConnectAnswer> {
+  const first = await onceConnect(request, null, transport, signal);
+  const issue = connectProblem(first, request, taken);
+  if (!issue) return first;
+  const note = `Your previous answer had a problem: ${issue}\nPrevious answer:\n\`\`\`json\n${JSON.stringify(first, null, 2)}\n\`\`\``;
+  try {
+    const second = await onceConnect(request, note, transport, signal);
+    if (!connectProblem(second, request, taken)) return second;
+  } catch (error) {
+    if (signal.aborted) throw error;
+  }
+  return first;
+}
+
+async function onceConnect(
+  request: ConnectRequest,
   note: string | null,
   transport: Transport,
   signal: AbortSignal,
-): Promise<Answer> {
+): Promise<ConnectAnswer> {
   const reply = await transport(
-    { png: request.png, context: request.context, text: describe(request, note) },
+    {
+      png: request.context,
+      context: request.context,
+      text: describeConnect(request, note),
+      mode: "connect",
+    },
     signal,
   );
+  const answer = Schema.decodeUnknownOption(ConnectAnswer)(structuredReply(reply));
+  if (Option.isNone(answer))
+    throw new RecognizerError("failed", "Claude's answer wasn't a connection.");
+  return answer.value;
+}
+
+/** Claude's structured output, or the error the reply stands for. */
+function structuredReply(reply: ClaudeReply): Record<string, unknown> | null {
   if ("error" in reply) {
     switch (reply.error) {
       case "not_found":
@@ -285,15 +486,26 @@ async function once(
         throw new RecognizerError("failed", reply.message ?? "Couldn't run Claude.");
     }
   }
-  let structured: Record<string, unknown> | null;
   try {
-    structured = parseStructured(reply.stdout);
+    return parseStructured(reply.stdout);
   } catch (error) {
     if (error instanceof RecognizerError)
       throw explain(error, reply.stderr, reply.status);
     throw error;
   }
-  const answer = Schema.decodeUnknownOption(Answer)(structured);
+}
+
+async function once(
+  request: Request,
+  note: string | null,
+  transport: Transport,
+  signal: AbortSignal,
+): Promise<Answer> {
+  const reply = await transport(
+    { png: request.png, context: request.context, text: describe(request, note) },
+    signal,
+  );
+  const answer = Schema.decodeUnknownOption(Answer)(structuredReply(reply));
   if (Option.isNone(answer))
     throw new RecognizerError("failed", "Claude's answer wasn't a cell.");
   return answer.value;

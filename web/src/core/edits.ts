@@ -1,7 +1,8 @@
-// Editing operations on a drawing. Strokes, math items and embeds share one ID space. All are pure.
+// Editing operations on a drawing. Strokes, math items, embeds and links share one ID space. All
+// are pure. A link goes wherever its two embeds go: removing either end removes it.
 import { type Point, type Rect, contains, outset, union } from "./geometry";
 import {
-  type Drawing, type EmbedItem, type Fragment, type MathItem, type Stroke, embedBounds, mathBounds, newID, strokeBounds,
+  type Drawing, type EmbedItem, type Fragment, type LinkItem, type MathItem, type Stroke, embedBounds, mathBounds, newID, strokeBounds,
 } from "./model";
 
 export interface Vector {
@@ -76,20 +77,32 @@ export function scaling(d: Drawing, ids: ReadonlySet<string>, f: number, anchor:
   };
 }
 
+/** Drops links that lost an end. */
+function pruned(d: Drawing): Drawing {
+  const ids = new Set(d.embeds.map((e) => e.id));
+  const links = d.links.filter((l) => ids.has(l.from) && ids.has(l.to));
+  return links.length === d.links.length ? d : { ...d, links };
+}
+
 export function removing(d: Drawing, ids: ReadonlySet<string>): Drawing {
-  return {
+  return pruned({
     ...d,
     strokes: d.strokes.filter((s) => !ids.has(s.id)),
     math: d.math.filter((m) => !ids.has(m.id)),
     embeds: d.embeds.filter((e) => !ids.has(e.id)),
-  };
+    links: d.links.filter((l) => !ids.has(l.id)),
+  });
 }
 
+/** The items with these IDs, and the links between embeds among them. */
 export function fragment(d: Drawing, ids: ReadonlySet<string>): Fragment {
+  const embeds = d.embeds.filter((e) => ids.has(e.id));
+  const links = d.links.filter((l) => ids.has(l.from) && ids.has(l.to));
   return {
     strokes: d.strokes.filter((s) => ids.has(s.id)),
     math: d.math.filter((m) => ids.has(m.id)),
-    embeds: d.embeds.filter((e) => ids.has(e.id)),
+    embeds,
+    ...(links.length > 0 ? { links } : {}),
   };
 }
 
@@ -107,14 +120,24 @@ export function inserting(d: Drawing, f: Fragment, offset: Vector): { drawing: D
     ids.add(copy.id);
     return copy;
   });
+  const fresh = new Map<string, string>();
   const embeds = f.embeds.map((e) => {
     const moved = translateEmbed(e, offset);
     const copy = { ...moved, id: newID(), ink: moved.ink.map((s) => ({ ...s, id: newID() })) };
+    fresh.set(e.id, copy.id);
     ids.add(copy.id);
     return copy;
   });
+  // Links between pasted cards connect the copies.
+  const links = (f.links ?? []).flatMap((l) => {
+    const from = fresh.get(l.from), to = fresh.get(l.to);
+    return from && to ? [{ ...l, id: newID(), from, to }] : [];
+  });
   return {
-    drawing: { ...d, strokes: [...d.strokes, ...strokes], math: [...d.math, ...math], embeds: [...d.embeds, ...embeds] },
+    drawing: {
+      ...d, strokes: [...d.strokes, ...strokes], math: [...d.math, ...math], embeds: [...d.embeds, ...embeds],
+      links: [...d.links, ...links],
+    },
     ids,
   };
 }
@@ -243,7 +266,21 @@ export function revertingEmbedToInk(d: Drawing, id: string): { drawing: Drawing;
   const item = d.embeds.find((e) => e.id === id);
   if (!item || item.ink.length === 0) return null;
   return {
-    drawing: { ...d, embeds: d.embeds.filter((e) => e.id !== id), strokes: [...d.strokes, ...item.ink] },
+    drawing: pruned({ ...d, embeds: d.embeds.filter((e) => e.id !== id), strokes: [...d.strokes, ...item.ink] }),
     ids: new Set(item.ink.map((s) => s.id)),
   };
+}
+
+/** Adds a link from one embed to another. Null if either is missing or they're the same. */
+export function linking(
+  d: Drawing, from: string, to: string, content: Pick<LinkItem, "label" | "data">,
+): { drawing: Drawing; id: string } | null {
+  if (from === to || !d.embeds.some((e) => e.id === from) || !d.embeds.some((e) => e.id === to)) return null;
+  const link: LinkItem = { id: newID(), from, to, ...content };
+  return { drawing: { ...d, links: [...d.links, link] }, id: link.id };
+}
+
+/** Changes a link's label or host data. */
+export function updatingLink(d: Drawing, id: string, patch: Partial<Pick<LinkItem, "label" | "data">>): Drawing {
+  return { ...d, links: d.links.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
 }

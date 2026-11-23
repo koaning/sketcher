@@ -6,3 +6,4 @@ export * from "./edits";
 export * from "./viewport";
 export * from "./theme";
 export * from "./smoothing";
+export * from "./wires";

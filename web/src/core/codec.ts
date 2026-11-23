@@ -1,10 +1,11 @@
 // Reads and writes the `.sketcher` JSON format of the Mac app (Swift Codable):
 // points and sizes are `[x, y]` arrays, `swatch` is omitted when nil, keys are sorted.
-// Embedded items are web-only: they're written only when there are some, so boards without
-// them stay byte-for-byte what the Mac app writes (which reads past them and drops them).
+// Embedded items and the links between them are web-only: they're written only when there are
+// some, so boards without them stay byte-for-byte what the Mac app writes (which reads past them
+// and drops them).
 import type { Point } from "./geometry";
 import {
-  BACKGROUNDS, CURRENT_VERSION, type Background, type Drawing, type EmbedItem, type Fragment, type MathItem, type RGBA,
+  BACKGROUNDS, CURRENT_VERSION, type Background, type Drawing, type EmbedItem, type Fragment, type LinkItem, type MathItem, type RGBA,
   type Stroke,
 } from "./model";
 
@@ -103,6 +104,23 @@ export function decodeEmbedItem(v: Json): EmbedItem {
   };
 }
 
+export function decodeLinkItem(v: Json): LinkItem {
+  const o = obj(v, "link");
+  return {
+    id: decodeID(o.id),
+    from: decodeID(o.from),
+    to: decodeID(o.to),
+    label: typeof o.label === "string" ? o.label : "",
+    data: o.data === undefined || o.data === null ? null : obj(o.data, "data"),
+  };
+}
+
+/** Links whose ends are both among `embeds` (others are left over from a lost card). */
+function keepLinks(links: LinkItem[], embeds: readonly EmbedItem[]): LinkItem[] {
+  const ids = new Set(embeds.map((e) => e.id));
+  return links.filter((l) => l.from !== l.to && ids.has(l.from) && ids.has(l.to));
+}
+
 const list = <T>(v: Json, what: string, decode: (v: Json) => T): T[] =>
   v === undefined || v === null ? [] : arr(v, what).map(decode);
 
@@ -111,21 +129,26 @@ export function decodeDrawing(v: Json): Drawing {
   const o = obj(v, "board");
   num(o.version, "version");
   if (!BACKGROUNDS.includes(o.background as Background)) fail("background");
+  const embeds = list(o.embeds, "embeds", decodeEmbedItem);
   return {
     version: CURRENT_VERSION,
     strokes: arr(o.strokes, "strokes").map(decodeStroke),
     math: list(o.math, "math", decodeMathItem),
-    embeds: list(o.embeds, "embeds", decodeEmbedItem),
+    embeds,
+    links: keepLinks(list(o.links, "links", decodeLinkItem), embeds),
     background: o.background as Background,
   };
 }
 
 export function decodeFragment(v: Json): Fragment {
   const o = obj(v, "fragment");
+  const embeds = list(o.embeds, "embeds", decodeEmbedItem);
+  const links = keepLinks(list(o.links, "links", decodeLinkItem), embeds);
   return {
     strokes: list(o.strokes, "strokes", decodeStroke),
     math: list(o.math, "math", decodeMathItem),
-    embeds: list(o.embeds, "embeds", decodeEmbedItem),
+    embeds,
+    ...(links.length > 0 ? { links } : {}),
   };
 }
 
@@ -169,6 +192,12 @@ function encodeEmbedItem(e: EmbedItem): Json {
   return out;
 }
 
+function encodeLinkItem(l: LinkItem): Json {
+  const out: Record<string, Json> = { from: l.from, id: l.id, label: l.label, to: l.to };
+  if (l.data !== null) out.data = l.data;
+  return out;
+}
+
 /** The board as a plain JSON value (what the widget syncs to Python). */
 export function encodeDrawing(d: Drawing): Json {
   const out: Record<string, Json> = {
@@ -178,12 +207,14 @@ export function encodeDrawing(d: Drawing): Json {
     version: CURRENT_VERSION,
   };
   if (d.embeds.length > 0) out.embeds = d.embeds.map(encodeEmbedItem);
+  if (d.links.length > 0) out.links = d.links.map(encodeLinkItem);
   return out;
 }
 
 export function encodeFragment(f: Fragment): Json {
   const out: Record<string, Json> = { math: f.math.map(encodeMathItem), strokes: f.strokes.map(encodeStroke) };
   if (f.embeds.length > 0) out.embeds = f.embeds.map(encodeEmbedItem);
+  if (f.links && f.links.length > 0) out.links = f.links.map(encodeLinkItem);
   return out;
 }
 
