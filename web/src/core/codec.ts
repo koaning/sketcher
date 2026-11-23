@@ -1,8 +1,11 @@
 // Reads and writes the `.sketcher` JSON format of the Mac app (Swift Codable):
 // points and sizes are `[x, y]` arrays, `swatch` is omitted when nil, keys are sorted.
+// Embedded items are web-only: they're written only when there are some, so boards without
+// them stay byte-for-byte what the Mac app writes (which reads past them and drops them).
 import type { Point } from "./geometry";
 import {
-  BACKGROUNDS, CURRENT_VERSION, type Background, type Drawing, type Fragment, type MathItem, type RGBA, type Stroke,
+  BACKGROUNDS, CURRENT_VERSION, type Background, type Drawing, type EmbedItem, type Fragment, type MathItem, type RGBA,
+  type Stroke,
 } from "./model";
 
 export class FormatError extends Error {}
@@ -81,6 +84,28 @@ export function decodeMathItem(v: Json): MathItem {
   };
 }
 
+export function decodeEmbedItem(v: Json): EmbedItem {
+  const o = obj(v, "embed");
+  if (typeof o.ref !== "string") fail("ref");
+  const [x, y] = pair(o.origin, "origin");
+  const [w, h] = pair(o.size, "size");
+  const scale = o.scale === undefined ? 1 : num(o.scale, "scale");
+  if (!(w > 0 && h > 0 && scale > 0)) fail("size");
+  return {
+    id: decodeID(o.id),
+    ref: o.ref,
+    title: typeof o.title === "string" ? o.title : "",
+    origin: { x, y },
+    size: { w, h },
+    scale,
+    ink: arr(o.ink ?? [], "ink").map(decodeStroke),
+    data: o.data === undefined || o.data === null ? null : obj(o.data, "data"),
+  };
+}
+
+const list = <T>(v: Json, what: string, decode: (v: Json) => T): T[] =>
+  v === undefined || v === null ? [] : arr(v, what).map(decode);
+
 /** Decodes a board. Version 1 boards (no math layer) are upgraded. */
 export function decodeDrawing(v: Json): Drawing {
   const o = obj(v, "board");
@@ -89,7 +114,8 @@ export function decodeDrawing(v: Json): Drawing {
   return {
     version: CURRENT_VERSION,
     strokes: arr(o.strokes, "strokes").map(decodeStroke),
-    math: o.math === undefined || o.math === null ? [] : arr(o.math, "math").map(decodeMathItem),
+    math: list(o.math, "math", decodeMathItem),
+    embeds: list(o.embeds, "embeds", decodeEmbedItem),
     background: o.background as Background,
   };
 }
@@ -97,8 +123,9 @@ export function decodeDrawing(v: Json): Drawing {
 export function decodeFragment(v: Json): Fragment {
   const o = obj(v, "fragment");
   return {
-    strokes: arr(o.strokes ?? [], "strokes").map(decodeStroke),
-    math: arr(o.math ?? [], "math").map(decodeMathItem),
+    strokes: list(o.strokes, "strokes", decodeStroke),
+    math: list(o.math, "math", decodeMathItem),
+    embeds: list(o.embeds, "embeds", decodeEmbedItem),
   };
 }
 
@@ -128,18 +155,36 @@ function encodeMathItem(m: MathItem): Json {
   return out;
 }
 
+function encodeEmbedItem(e: EmbedItem): Json {
+  const out: Record<string, Json> = {
+    id: e.id,
+    ink: e.ink.map(encodeStroke),
+    origin: [e.origin.x, e.origin.y],
+    ref: e.ref,
+    scale: e.scale,
+    size: [e.size.w, e.size.h],
+    title: e.title,
+  };
+  if (e.data !== null) out.data = e.data;
+  return out;
+}
+
 /** The board as a plain JSON value (what the widget syncs to Python). */
 export function encodeDrawing(d: Drawing): Json {
-  return {
+  const out: Record<string, Json> = {
     background: d.background,
     math: d.math.map(encodeMathItem),
     strokes: d.strokes.map(encodeStroke),
     version: CURRENT_VERSION,
   };
+  if (d.embeds.length > 0) out.embeds = d.embeds.map(encodeEmbedItem);
+  return out;
 }
 
 export function encodeFragment(f: Fragment): Json {
-  return { math: f.math.map(encodeMathItem), strokes: f.strokes.map(encodeStroke) };
+  const out: Record<string, Json> = { math: f.math.map(encodeMathItem), strokes: f.strokes.map(encodeStroke) };
+  if (f.embeds.length > 0) out.embeds = f.embeds.map(encodeEmbedItem);
+  return out;
 }
 
 /** JSON.stringify with keys sorted at every level, like Swift's `.sortedKeys`. */

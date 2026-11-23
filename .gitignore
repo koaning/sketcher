@@ -8,3 +8,6 @@ node_modules/
 .vitest/
 .venv/
 __pycache__/
+
+# moku checkout used by scripts/moku.sh
+.moku/

@@ -73,6 +73,7 @@ function g(e = "dots") {
 		version: 2,
 		strokes: [],
 		math: [],
+		embeds: [],
 		background: e
 	};
 }
@@ -96,14 +97,23 @@ function v(e) {
 	};
 }
 function y(e) {
+	return {
+		x: e.origin.x,
+		y: e.origin.y,
+		w: e.size.w * e.scale,
+		h: e.size.h * e.scale
+	};
+}
+function b(e) {
 	let t = null;
 	for (let n of e.strokes) t = r(t, _(n));
 	for (let n of e.math) t = r(t, v(n));
+	for (let n of e.embeds ?? []) t = r(t, y(n));
 	return t;
 }
-var b = (e) => e.strokes.length === 0 && e.math.length === 0;
+var x = (e) => e.strokes.length === 0 && e.math.length === 0 && e.embeds.length === 0;
 // src/core/edits.ts
-function x(e, t) {
+function S(e, t) {
 	return {
 		...e,
 		points: e.points.map((e) => ({
@@ -112,81 +122,114 @@ function x(e, t) {
 		}))
 	};
 }
-var S = (e, t, n) => ({
+var C = (e, t, n) => ({
 	x: n.x + (e.x - n.x) * t,
 	y: n.y + (e.y - n.y) * t
 });
-function C(e, t, n) {
+function w(e, t, n) {
 	return {
 		...e,
-		points: e.points.map((e) => S(e, t, n)),
+		points: e.points.map((e) => C(e, t, n)),
 		width: e.width * t
 	};
 }
-function w(e, t) {
+function T(e, t) {
 	return {
 		...e,
 		origin: {
 			x: e.origin.x + t.dx,
 			y: e.origin.y + t.dy
 		},
-		ink: e.ink.map((e) => x(e, t))
+		ink: e.ink.map((e) => S(e, t))
 	};
 }
-function T(e, t, n) {
+function E(e, t, n) {
 	return {
 		...e,
-		origin: S(e.origin, t, n),
+		origin: C(e.origin, t, n),
 		size: {
 			w: e.size.w * t,
 			h: e.size.h * t
 		},
 		fontSize: e.fontSize * t,
-		ink: e.ink.map((e) => C(e, t, n))
+		ink: e.ink.map((e) => w(e, t, n))
 	};
 }
-function E(e, t) {
-	let n = null;
-	for (let i of e.strokes) t.has(i.id) && (n = r(n, _(i)));
-	for (let i of e.math) t.has(i.id) && (n = r(n, v(i)));
-	return n;
-}
-function D(e, t, n) {
+function D(e, t) {
 	return {
 		...e,
-		strokes: e.strokes.map((e) => t.has(e.id) ? x(e, n) : e),
-		math: e.math.map((e) => t.has(e.id) ? w(e, n) : e)
+		origin: {
+			x: e.origin.x + t.dx,
+			y: e.origin.y + t.dy
+		},
+		ink: e.ink.map((e) => S(e, t))
 	};
 }
-function O(e, t, n, r) {
+function O(e, t, n) {
 	return {
 		...e,
-		strokes: e.strokes.map((e) => t.has(e.id) ? C(e, n, r) : e),
-		math: e.math.map((e) => t.has(e.id) ? T(e, n, r) : e)
+		origin: C(e.origin, t, n),
+		scale: e.scale * t,
+		ink: e.ink.map((e) => w(e, t, n))
 	};
 }
 function k(e, t) {
+	let n = null;
+	for (let i of e.strokes) t.has(i.id) && (n = r(n, _(i)));
+	for (let i of e.math) t.has(i.id) && (n = r(n, v(i)));
+	for (let i of e.embeds) t.has(i.id) && (n = r(n, y(i)));
+	return n;
+}
+function A(e, t, n) {
+	return {
+		...e,
+		strokes: e.strokes.map((e) => t.has(e.id) ? S(e, n) : e),
+		math: e.math.map((e) => t.has(e.id) ? T(e, n) : e),
+		embeds: e.embeds.map((e) => t.has(e.id) ? D(e, n) : e)
+	};
+}
+function ee(e, t, n, r) {
+	return {
+		...e,
+		strokes: e.strokes.map((e) => t.has(e.id) ? w(e, n, r) : e),
+		math: e.math.map((e) => t.has(e.id) ? E(e, n, r) : e),
+		embeds: e.embeds.map((e) => t.has(e.id) ? O(e, n, r) : e)
+	};
+}
+function te(e, t) {
 	return {
 		...e,
 		strokes: e.strokes.filter((e) => !t.has(e.id)),
-		math: e.math.filter((e) => !t.has(e.id))
+		math: e.math.filter((e) => !t.has(e.id)),
+		embeds: e.embeds.filter((e) => !t.has(e.id))
 	};
 }
-function A(e, t) {
+function ne(e, t) {
 	return {
 		strokes: e.strokes.filter((e) => t.has(e.id)),
-		math: e.math.filter((e) => t.has(e.id))
+		math: e.math.filter((e) => t.has(e.id)),
+		embeds: e.embeds.filter((e) => t.has(e.id))
 	};
 }
-function ee(e, t, n) {
+function re(e, t, n) {
 	let r = /* @__PURE__ */ new Set(), i = t.strokes.map((e) => {
 		let t = {
-			...x(e, n),
+			...S(e, n),
 			id: h()
 		};
 		return r.add(t.id), t;
 	}), a = t.math.map((e) => {
-		let t = w(e, n), i = {
+		let t = T(e, n), i = {
+			...t,
+			id: h(),
+			ink: t.ink.map((e) => ({
+				...e,
+				id: h()
+			}))
+		};
+		return r.add(i.id), i;
+	}), o = t.embeds.map((e) => {
+		let t = D(e, n), i = {
 			...t,
 			id: h(),
 			ink: t.ink.map((e) => ({
@@ -200,12 +243,13 @@ function ee(e, t, n) {
 		drawing: {
 			...e,
 			strokes: [...e.strokes, ...i],
-			math: [...e.math, ...a]
+			math: [...e.math, ...a],
+			embeds: [...e.embeds, ...o]
 		},
 		ids: r
 	};
 }
-function te(e, t, n, r, i) {
+function ie(e, t, n, r, i) {
 	let a = e.strokes.filter((e) => t.has(e.id));
 	if (a.length === 0) return null;
 	let o = a.filter((e) => e.tool === "pen"), s = o.length > 0 ? o : a, c = /* @__PURE__ */ new Map();
@@ -237,7 +281,7 @@ function te(e, t, n, r, i) {
 		id: f.id
 	};
 }
-function ne(e, t) {
+function ae(e, t) {
 	let n = e.math.find((e) => e.id === t);
 	return !n || n.ink.length === 0 ? null : {
 		drawing: {
@@ -248,7 +292,7 @@ function ne(e, t) {
 		ids: new Set(n.ink.map((e) => e.id))
 	};
 }
-function re(e, t, n, r) {
+function oe(e, t, n, r) {
 	return {
 		...e,
 		math: e.math.map((e) => e.id === t ? {
@@ -258,30 +302,104 @@ function re(e, t, n, r) {
 		} : e)
 	};
 }
+function se(e, t, n, r, i) {
+	let a = {
+		id: h(),
+		...i,
+		origin: n,
+		size: r,
+		scale: 1,
+		ink: e.strokes.filter((e) => t.has(e.id))
+	};
+	return {
+		drawing: {
+			...e,
+			strokes: e.strokes.filter((e) => !t.has(e.id)),
+			embeds: [...e.embeds, a]
+		},
+		id: a.id
+	};
+}
+function ce(e, t) {
+	let n = k(e, t);
+	if (!n) return [];
+	let r = i(n, 32), a = e.embeds.filter((e) => !t.has(e.id)), s = (e) => {
+		let t = a.find((t) => o(i(y(t), 32), e));
+		return t && !o(n, e) ? t : o(r, e) ? null : void 0;
+	}, c = e.strokes.filter((e) => !t.has(e.id) && e.points.length >= 2), l = c.filter((e) => {
+		let t = _(e);
+		return t !== null && Math.max(t.w, t.h) <= 60;
+	}), u = (e, t) => l.some((n) => n !== t && o(i(_(n), 16), e)), d = [];
+	for (let e of c) {
+		let t = e.points[0], n = e.points[e.points.length - 1], r = s(t), i = s(n);
+		if (r === void 0 || i === void 0 || r === i || r !== null && i !== null) continue;
+		let a = u(t, e) && !u(n, e) ? {
+			from: i,
+			to: r
+		} : {
+			from: r,
+			to: i
+		};
+		d.some((e) => e.from === a.from && e.to === a.to) || d.push(a);
+	}
+	return d;
+}
+function le(e, t, n, r) {
+	let i = e.strokes.filter((e) => n.has(e.id));
+	return {
+		...e,
+		strokes: e.strokes.filter((e) => !n.has(e.id)),
+		embeds: e.embeds.map((e) => e.id === t ? {
+			...e,
+			...r,
+			ink: [...e.ink, ...i]
+		} : e)
+	};
+}
+function ue(e, t, n) {
+	return {
+		...e,
+		embeds: e.embeds.map((e) => e.id === t ? {
+			...e,
+			...n
+		} : e)
+	};
+}
+function de(e, t) {
+	let n = e.embeds.find((e) => e.id === t);
+	return !n || n.ink.length === 0 ? null : {
+		drawing: {
+			...e,
+			embeds: e.embeds.filter((e) => e.id !== t),
+			strokes: [...e.strokes, ...n.ink]
+		},
+		ids: new Set(n.ink.map((e) => e.id))
+	};
+}
 // src/core/hitTest.ts
-function j(e, t, n) {
+function fe(e, t, n) {
 	let r = n.x - t.x, i = n.y - t.y, a = r * r + i * i, o = 0;
 	return a > 0 && (o = Math.max(0, Math.min(1, ((e.x - t.x) * r + (e.y - t.y) * i) / a))), Math.hypot(t.x + o * r - e.x, t.y + o * i - e.y);
 }
-function ie(e, t, n, r) {
+function pe(e, t, n, r) {
 	let i = (e, t, n) => (t.x - e.x) * (n.y - e.y) - (t.y - e.y) * (n.x - e.x), a = i(n, r, e), o = i(n, r, t), s = i(e, t, n), c = i(e, t, r);
 	return (a > 0 && o < 0 || a < 0 && o > 0) && (s > 0 && c < 0 || s < 0 && c > 0);
 }
-function ae(e, t, n, r) {
-	return ie(e, t, n, r) ? 0 : Math.min(j(e, n, r), j(t, n, r), j(n, e, t), j(r, e, t));
+function me(e, t, n, r) {
+	return pe(e, t, n, r) ? 0 : Math.min(fe(e, n, r), fe(t, n, r), fe(n, e, t), fe(r, e, t));
 }
-function oe(e, n, r, o) {
+function he(e, n, r, o) {
 	let s = o + e.width / 2, c = _(e);
 	if (!c || !a(c, i(t(n, r), s))) return !1;
 	let l = e.points;
-	if (l.length === 1) return j(l[0], n, r) <= s;
-	for (let e = 0; e < l.length - 1; e++) if (ae(l[e], l[e + 1], n, r) <= s) return !0;
+	if (l.length === 1) return fe(l[0], n, r) <= s;
+	for (let e = 0; e < l.length - 1; e++) if (me(l[e], l[e + 1], n, r) <= s) return !0;
 	return !1;
 }
-function se(e, t, n, r) {
-	return e.filter((e) => oe(e, t, n, r)).map((e) => e.id);
+function ge(e, t, n, r) {
+	return e.filter((e) => he(e, t, n, r)).map((e) => e.id);
 }
-function ce(e, t) {
+function _e(e, t) {
 	if (e.length < 3) return !1;
 	let n = !1;
 	for (let r = 0, i = e.length - 1; r < e.length; i = r++) {
@@ -290,22 +408,22 @@ function ce(e, t) {
 	}
 	return n;
 }
-var le = .5;
-function ue(e, t) {
+var ve = .5;
+function ye(e, t) {
 	let r = n(e);
 	return e.length < 3 || !r ? [] : t.filter((t) => {
 		let n = _(t);
-		return !n || !a(n, r) ? !1 : t.points.reduce((t, n) => t + +!!ce(e, n), 0) / t.points.length >= le;
+		return !n || !a(n, r) ? !1 : t.points.reduce((t, n) => t + +!!_e(e, n), 0) / t.points.length >= ve;
 	}).map((e) => e.id);
 }
-function de(e, t) {
-	return t.filter((t) => ce(e, l(v(t)))).map((e) => e.id);
+function be(e, t) {
+	return t.filter((t) => _e(e, l(v(t)))).map((e) => e.id);
 }
-function fe(e, t, n = 0) {
+function xe(e, t, n = 0) {
 	for (let r = t.length - 1; r >= 0; r--) if (o(i(v(t[r]), n), e)) return t[r].id;
 	return null;
 }
-function pe(e, t, n, r) {
+function Se(e, t, n, r) {
 	return e.filter((e) => {
 		let a = i(v(e), r);
 		if (o(a, t) || o(a, n)) return !0;
@@ -327,11 +445,24 @@ function pe(e, t, n, r) {
 				y: a.y + a.h
 			}
 		];
-		return s.some((e, r) => ie(t, n, e, s[(r + 1) % 4]));
+		return s.some((e, r) => pe(t, n, e, s[(r + 1) % 4]));
 	}).map((e) => e.id);
 }
+function Ce(e, t) {
+	return t.filter((t) => _e(e, l(y(t)))).map((e) => e.id);
+}
+function we(e, t, n = 0) {
+	for (let r = t.length - 1; r >= 0; r--) {
+		let a = t[r], s = y(a);
+		if (o(i(s, n), e)) return {
+			id: a.id,
+			part: e.y < s.y + 24 * a.scale ? "header" : "body"
+		};
+	}
+	return null;
+}
 // src/core/smoothing.ts
-function me(e, t) {
+function Te(e, t) {
 	let n = e.length;
 	if (n === 0) return t;
 	let r = e[0];
@@ -344,21 +475,21 @@ function me(e, t) {
 	return t.lineTo(e[n - 1].x, e[n - 1].y), t;
 }
 // src/core/theme.ts
-var he = [
+var Ee = [
 	p(.11, .11, .12),
 	p(.54, .54, .56),
 	p(.05, .42, .88),
 	p(.86, .2, .2),
 	p(.13, .56, .32),
 	p(.98, .74, .1)
-], ge = [
+], De = [
 	p(.95, .95, .93),
 	p(.62, .62, .64),
 	p(.42, .72, 1),
 	p(1, .47, .43),
 	p(.38, .85, .56),
 	p(1, .85, .32)
-], _e = class e {
+], Oe = class e {
 	isDark;
 	static light = new e(!1);
 	static dark = new e(!0);
@@ -381,7 +512,7 @@ var he = [
 		return this.isDark ? p(.95, .95, .95) : p(.12, .12, .12);
 	}
 	get palette() {
-		return this.isDark ? ge : he;
+		return this.isDark ? De : Ee;
 	}
 	get markerAlpha() {
 		return this.isDark ? .55 : m;
@@ -406,11 +537,11 @@ var he = [
 		} : t;
 	}
 };
-function M(e, t = 1) {
+function j(e, t = 1) {
 	let n = (e) => Math.round(Math.min(1, Math.max(0, e)) * 255);
 	return `rgba(${n(e.r)}, ${n(e.g)}, ${n(e.b)}, ${e.a * t})`;
 }
-var ve = (e, t) => e.r === t.r && e.g === t.g && e.b === t.b && e.a === t.a, ye = class e {
+var ke = (e, t) => e.r === t.r && e.g === t.g && e.b === t.b && e.a === t.a, Ae = class e {
 	static minScale = .1;
 	static maxScale = 8;
 	offset;
@@ -483,7 +614,7 @@ var ve = (e, t) => e.r === t.r && e.g === t.g && e.b === t.b && e.a === t.a, ye 
 	}
 };
 // src/render/background.ts
-function be(e, t, n, r, i) {
+function je(e, t, n, r, i) {
 	if (t === "plain") return;
 	let a = 24;
 	for (; a * n.scale < 12;) a *= 2;
@@ -504,7 +635,7 @@ function be(e, t, n, r, i) {
 			});
 			e.moveTo(a.x + t, a.y), e.arc(a.x, a.y, t, 0, Math.PI * 2);
 		}
-		e.fillStyle = M(r.patternColor), e.fill();
+		e.fillStyle = j(r.patternColor), e.fill();
 	} else {
 		e.beginPath();
 		for (let t = c; t <= s.x + a; t += a) {
@@ -521,12 +652,12 @@ function be(e, t, n, r, i) {
 			}).y) + .5;
 			e.moveTo(0, r), e.lineTo(i.w, r);
 		}
-		e.strokeStyle = M(r.gridLineColor), e.lineWidth = 1, e.stroke();
+		e.strokeStyle = j(r.gridLineColor), e.lineWidth = 1, e.stroke();
 	}
 	e.restore();
 }
 // node_modules/mathjax-full/js/core/DOMAdaptor.js
-var xe = /* @__PURE__ */ e(((e, t, n) => {
+var Me = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -617,7 +748,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return t ? t.replace(/  +/g, " ").replace(/^ /, "").replace(/ $/, "").split(/ /) : [];
 		}, e;
 	}();
-})), N = /* @__PURE__ */ e(((e, t, n) => {
+})), M = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -798,7 +929,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return n === void 0 && (n = null), t.hasOwnProperty(e) ? t[e] : n;
 	}
 	e.lookup = y;
-})), Se = /* @__PURE__ */ e(((e, t, n) => {
+})), Ne = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -822,7 +953,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.NodeMixin = e.NodeMixinOptions = void 0;
-	var a = N();
+	var a = M();
 	e.NodeMixinOptions = {
 		badCSS: !0,
 		badSizes: !0
@@ -861,7 +992,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		} : {}), o.cjkPattern = /* @__PURE__ */ RegExp("[ᄀ-ᅟ〈〉⺀-〾぀-㉇㉐-䶿一-꓆ꥠ-ꥼ가-힣豈-﫿︐-︙︰-﹫！-｠￠-￦𛀀-𛀁🈀-🉑𠀀-𿿽]", "gu"), o;
 	}
 	e.NodeMixin = o;
-})), Ce = /* @__PURE__ */ e(((e, t, n) => {
+})), Pe = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__assign || function() {
 		return r = Object.assign || function(e) {
 			for (var t, n = 1, r = arguments.length; n < r; n++) for (var i in t = arguments[n], t) Object.prototype.hasOwnProperty.call(t, i) && (e[i] = t[i]);
@@ -919,9 +1050,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return e;
 	}();
-})), we = /* @__PURE__ */ e(((e) => {
+})), Fe = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.LiteDocument = void 0;
-	var t = Ce();
+	var t = Pe();
 	e.LiteDocument = function() {
 		function e() {
 			this.root = new t.LiteElement("html", {}, [this.head = new t.LiteElement("head"), this.body = new t.LiteElement("body")]), this.type = "";
@@ -934,7 +1065,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), e;
 	}();
-})), Te = /* @__PURE__ */ e(((e, t, n) => {
+})), Ie = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -978,7 +1109,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t;
 	}(i);
-})), Ee = /* @__PURE__ */ e(((e, t, n) => {
+})), Le = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -1018,7 +1149,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			} };
 		}, e;
 	}();
-})), De = /* @__PURE__ */ e(((e) => {
+})), Re = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.retryAfter = e.handleRetriesFor = void 0;
 	function t(e) {
 		return new Promise(function t(n, r) {
@@ -1041,9 +1172,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw t.retry = e, t;
 	}
 	e.retryAfter = n;
-})), Oe = /* @__PURE__ */ e(((e) => {
+})), ze = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.VERSION = void 0, e.VERSION = "3.2.2";
-})), ke = /* @__PURE__ */ e(((e) => {
+})), Be = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.PrioritizedList = void 0, e.PrioritizedList = function() {
 		function e() {
 			this.items = [], this.items = [];
@@ -1074,7 +1205,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			t >= 0 && this.items.splice(t, 1);
 		}, e.DEFAULTPRIORITY = 5, e;
 	}();
-})), Ae = /* @__PURE__ */ e(((e, t, n) => {
+})), Ve = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -1131,10 +1262,10 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, t.prototype.document = function(e, t) {
 			return t === void 0 && (t = null), this.handlesDocument(e).create(e, t);
 		}, t;
-	}(ke().PrioritizedList);
-})), je = /* @__PURE__ */ e(((e) => {
+	}(Be().PrioritizedList);
+})), He = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.mathjax = void 0;
-	var t = Oe(), n = Ae(), r = De();
+	var t = ze(), n = Ve(), r = Re();
 	e.mathjax = {
 		version: t.VERSION,
 		handlers: new n.HandlerList(),
@@ -1145,9 +1276,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		retryAfter: r.retryAfter,
 		asyncLoad: null
 	};
-})), Me = /* @__PURE__ */ e(((e) => {
+})), Ue = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.asyncLoad = void 0;
-	var t = je();
+	var t = He();
 	function n(e) {
 		return t.mathjax.asyncLoad ? new Promise(function(n, r) {
 			var i = t.mathjax.asyncLoad(e);
@@ -1159,9 +1290,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}) : Promise.reject(`Can't load '${e}': No asyncLoad method specified`);
 	}
 	e.asyncLoad = n;
-})), Ne = /* @__PURE__ */ e(((e) => {
+})), We = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.numeric = e.translate = e.remove = e.add = e.entities = e.options = void 0;
-	var t = De(), n = Me();
+	var t = Re(), n = Ue();
 	e.options = { loadMissingEntities: !0 }, e.entities = {
 		ApplyFunction: "⁡",
 		Backslash: "∖",
@@ -1597,7 +1728,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return String.fromCodePoint(t);
 	}
 	e.numeric = c;
-})), Pe = /* @__PURE__ */ e(((e, t, n) => {
+})), Ge = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__createBinding || (Object.create ? (function(e, t, n, r) {
 		r === void 0 && (r = n);
 		var i = Object.getOwnPropertyDescriptor(t, n);
@@ -1649,7 +1780,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.LiteParser = e.PATTERNS = void 0;
-	var c = a(Ne()), l = Ce(), u = Te(), d;
+	var c = a(We()), l = Pe(), u = Ie(), d;
 	(function(e) {
 		e.TAGNAME = "[a-z][^\\s\\n>]*", e.ATTNAME = "[a-z][^\\s\\n>=]*", e.VALUE = "(?:'[^']*'|\"[^\"]*\"|[^\\s\\n]+)", e.VALUESPLIT = "(?:'([^']*)'|\"([^\"]*)\"|([^\\s\\n]+))", e.SPACE = "(?:\\s|\\n)+", e.OPTIONALSPACE = "(?:\\s|\\n)*", e.ATTRIBUTE = e.ATTNAME + "(?:" + e.OPTIONALSPACE + "=" + e.OPTIONALSPACE + e.VALUE + ")?", e.ATTRIBUTESPLIT = "(" + e.ATTNAME + ")(?:" + e.OPTIONALSPACE + "=" + e.OPTIONALSPACE + e.VALUESPLIT + ")?", e.TAG = "(<(?:" + e.TAGNAME + "(?:" + e.SPACE + e.ATTRIBUTE + ")*" + e.OPTIONALSPACE + "/?|/" + e.TAGNAME + "|!--[^]*?--|![^]*?)(?:>|$))", e.tag = new RegExp(e.TAG, "i"), e.attr = new RegExp(e.ATTRIBUTE, "i"), e.attrsplit = new RegExp(e.ATTRIBUTESPLIT, "i");
 	})(d = e.PATTERNS ||= {}), e.LiteParser = function() {
@@ -1807,16 +1938,16 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			scheme: !0
 		}, e;
 	}();
-})), Fe = /* @__PURE__ */ e(((e) => {
+})), Ke = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.LiteWindow = void 0;
-	var t = Ce(), n = we(), r = Ee(), i = Pe();
+	var t = Pe(), n = Fe(), r = Le(), i = Ge();
 	e.LiteWindow = function() {
 		function e() {
 			this.DOMParser = i.LiteParser, this.NodeList = r.LiteList, this.HTMLCollection = r.LiteList, this.HTMLElement = t.LiteElement, this.DocumentFragment = r.LiteList, this.Document = n.LiteDocument, this.document = new n.LiteDocument();
 		}
 		return e;
 	}();
-})), Ie = /* @__PURE__ */ e(((e, t, n) => {
+})), qe = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -2200,7 +2331,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, e;
 	}();
 	e.Styles = b;
-})), Le = /* @__PURE__ */ e(((e, t, n) => {
+})), Je = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -2253,7 +2384,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.liteAdaptor = e.LiteAdaptor = e.LiteBase = void 0;
-	var c = xe(), l = Se(), u = we(), d = Ce(), f = Te(), p = Fe(), m = Pe(), h = Ie(), g = function(e) {
+	var c = Me(), l = Ne(), u = Fe(), d = Pe(), f = Ie(), p = Ke(), m = Ge(), h = qe(), g = function(e) {
 		r(t, e);
 		function t() {
 			var t = e.call(this) || this;
@@ -2469,7 +2600,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e === void 0 && (e = null), new _(null, e);
 	}
 	e.liteAdaptor = v;
-})), Re = /* @__PURE__ */ e(((e, t, n) => {
+})), Ye = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -2559,10 +2690,10 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 				})();
 			});
 		}, t;
-	}(ke().PrioritizedList);
-})), ze = /* @__PURE__ */ e(((e) => {
+	}(Be().PrioritizedList);
+})), Xe = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.AbstractInputJax = void 0;
-	var t = N(), n = Re();
+	var t = M(), n = Ye();
 	e.AbstractInputJax = function() {
 		function e(e) {
 			e === void 0 && (e = {}), this.adaptor = null, this.mmlFactory = null;
@@ -2596,9 +2727,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e.execute(i), i.data;
 		}, e.NAME = "generic", e.OPTIONS = {}, e;
 	}();
-})), Be = /* @__PURE__ */ e(((e) => {
+})), Ze = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.AbstractOutputJax = void 0;
-	var t = N(), n = Re();
+	var t = M(), n = Ye();
 	e.AbstractOutputJax = function() {
 		function e(e) {
 			e === void 0 && (e = {}), this.adaptor = null;
@@ -2626,7 +2757,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e.execute(i), i.data;
 		}, e.NAME = "generic", e.OPTIONS = {}, e;
 	}();
-})), Ve = /* @__PURE__ */ e(((e, t, n) => {
+})), Qe = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__generator || function(e, t) {
 		var n = {
 			label: 0,
@@ -2860,7 +2991,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return u.data !== e.END && (this.list.prev.next = t.list.next, t.list.next.prev = this.list.prev, t.list.prev.next = this.list, this.list.prev = t.list.prev, t.list.next = t.list.prev = t.list), this;
 		}, t;
 	}();
-})), He = /* @__PURE__ */ e(((e, t, n) => {
+})), $e = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -2886,8 +3017,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return t.prototype.isBefore = function(e, t) {
 			return e.start.i < t.start.i || e.start.i === t.start.i && e.start.n < t.start.n;
 		}, t;
-	}(Ve().LinkedList);
-})), Ue = /* @__PURE__ */ e(((e) => {
+	}(Qe().LinkedList);
+})), et = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.newState = e.STATE = e.AbstractMathItem = e.protoItem = void 0;
 	function t(e, t, n, r, i, a, o) {
 		return o === void 0 && (o = null), {
@@ -2959,7 +3090,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		e.STATE[t] = n;
 	}
 	e.newState = n;
-})), We = /* @__PURE__ */ e(((e, t, n) => {
+})), tt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -3029,7 +3160,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return Array.from(this.nodeMap.keys());
 		}, e.defaultNodes = {}, e;
 	}();
-})), Ge = /* @__PURE__ */ e(((e, t, n) => {
+})), nt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -3055,8 +3186,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return t.prototype.create = function(e, t, n) {
 			return t === void 0 && (t = {}), n === void 0 && (n = []), this.node[e](t, n);
 		}, t;
-	}(We().AbstractFactory);
-})), Ke = /* @__PURE__ */ e(((e, t, n) => {
+	}(tt().AbstractFactory);
+})), rt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -3126,7 +3257,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.global;
 		}, t;
 	}();
-})), qe = /* @__PURE__ */ e(((e, t, n) => {
+})), it = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -3302,7 +3433,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.kind;
 		}, t;
 	}(o);
-})), P = /* @__PURE__ */ e(((e, t, n) => {
+})), N = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -3352,7 +3483,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.XMLNode = e.TextNode = e.AbstractMmlEmptyNode = e.AbstractMmlBaseNode = e.AbstractMmlLayoutNode = e.AbstractMmlTokenNode = e.AbstractMmlNode = e.indentAttributes = e.TEXCLASSNAMES = e.TEXCLASS = void 0;
-	var s = Ke(), c = qe();
+	var s = rt(), c = it();
 	e.TEXCLASS = {
 		ORD: 0,
 		OP: 1,
@@ -4073,7 +4204,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return "XML data";
 		}, t;
 	}(f);
-})), Je = /* @__PURE__ */ e(((e, t, n) => {
+})), at = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -4097,7 +4228,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMath = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMath = function(e) {
 		r(t, e);
 		function t() {
@@ -4148,7 +4279,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			indentshiftlast: "indentshift"
 		}), t;
 	}(a.AbstractMmlLayoutNode);
-})), Ye = /* @__PURE__ */ e(((e, t, n) => {
+})), ot = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -4172,7 +4303,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMi = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMi = function(e) {
 		r(t, e);
 		function t() {
@@ -4193,7 +4324,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return n.length > 1 && n.match(t.operatorName) && this.attributes.get("mathvariant") === "normal" && this.getProperty("autoOP") === void 0 && this.getProperty("texClass") === void 0 && (this.texClass = a.TEXCLASS.OP, this.setProperty("autoOP", !0)), this;
 		}, t.defaults = i({}, a.AbstractMmlTokenNode.defaults), t.operatorName = /^[a-z][a-z0-9]*$/i, t.singleCharacter = /^[\uD800-\uDBFF]?.[\u0300-\u036F\u1AB0-\u1ABE\u1DC0-\u1DFF\u20D0-\u20EF]*$/, t;
 	}(a.AbstractMmlTokenNode);
-})), Xe = /* @__PURE__ */ e(((e, t, n) => {
+})), st = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -4217,7 +4348,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMn = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMn = function(e) {
 		r(t, e);
 		function t() {
@@ -4232,7 +4363,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaults = i({}, a.AbstractMmlTokenNode.defaults), t;
 	}(a.AbstractMmlTokenNode);
-})), Ze = /* @__PURE__ */ e(((e, t, n) => {
+})), ct = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -4245,7 +4376,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.OPTABLE = e.MMLSPACING = e.getRange = e.RANGES = e.MO = e.OPDEF = void 0;
-	var i = P();
+	var i = N();
 	function a(e, t, n, r) {
 		return n === void 0 && (n = i.TEXCLASS.BIN), r === void 0 && (r = null), [
 			e,
@@ -5997,7 +6128,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			"︸": e.MO.WIDEACCENT
 		}
 	}, e.OPTABLE.infix["^"] = e.MO.WIDEREL, e.OPTABLE.infix._ = e.MO.WIDEREL, e.OPTABLE.infix["⫝̸"] = e.MO.REL;
-})), F = /* @__PURE__ */ e(((e, t, n) => {
+})), P = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -6045,7 +6176,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.trim().split(/\s+/);
 	}
 	e.split = u;
-})), Qe = /* @__PURE__ */ e(((e, t, n) => {
+})), lt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6095,7 +6226,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMo = void 0;
-	var s = P(), c = Ze(), l = F();
+	var s = N(), c = ct(), l = P();
 	e.MmlMo = function(e) {
 		r(t, e);
 		function t() {
@@ -6287,7 +6418,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			8223: 8246
 		}, t.mathaccents = /* @__PURE__ */ RegExp("^[´́ˊ`̀ˋ¨̈~̃˜¯̄ˉ˘̆ˇ̌^̂ˆ→⃗˙̇˚̊⃛⃜]$"), t;
 	}(s.AbstractMmlTokenNode);
-})), $e = /* @__PURE__ */ e(((e, t, n) => {
+})), ut = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6311,7 +6442,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMtext = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMtext = function(e) {
 		r(t, e);
 		function t() {
@@ -6332,7 +6463,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaults = i({}, a.AbstractMmlTokenNode.defaults), t;
 	}(a.AbstractMmlTokenNode);
-})), et = /* @__PURE__ */ e(((e, t, n) => {
+})), dt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6356,7 +6487,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMspace = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMspace = function(e) {
 		r(t, e);
 		function t() {
@@ -6397,7 +6528,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			linebreak: "auto"
 		}), t;
 	}(a.AbstractMmlTokenNode);
-})), tt = /* @__PURE__ */ e(((e, t, n) => {
+})), ft = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6421,7 +6552,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMs = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMs = function(e) {
 		r(t, e);
 		function t() {
@@ -6439,7 +6570,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			rquote: "\""
 		}), t;
 	}(a.AbstractMmlTokenNode);
-})), nt = /* @__PURE__ */ e(((e, t, n) => {
+})), pt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6473,7 +6604,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlInferredMrow = e.MmlMrow = void 0;
-	var o = P(), s = function(e) {
+	var o = N(), s = function(e) {
 		r(t, e);
 		function t() {
 			var t = e !== null && e.apply(this, arguments) || this;
@@ -6640,7 +6771,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return "[" + this.childNodes.join(",") + "]";
 		}, t.defaults = s.defaults, t;
 	}(s);
-})), rt = /* @__PURE__ */ e(((e, t, n) => {
+})), mt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6674,7 +6805,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMfrac = void 0;
-	var o = P();
+	var o = N();
 	e.MmlMfrac = function(e) {
 		r(t, e);
 		function t() {
@@ -6722,7 +6853,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			bevelled: !1
 		}), t;
 	}(o.AbstractMmlBaseNode);
-})), it = /* @__PURE__ */ e(((e, t, n) => {
+})), ht = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6746,7 +6877,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMsqrt = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMsqrt = function(e) {
 		r(t, e);
 		function t() {
@@ -6777,7 +6908,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			this.childNodes[0].setInheritedAttributes(e, t, n, !0);
 		}, t.defaults = i({}, a.AbstractMmlNode.defaults), t;
 	}(a.AbstractMmlNode);
-})), at = /* @__PURE__ */ e(((e, t, n) => {
+})), gt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6801,7 +6932,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMroot = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMroot = function(e) {
 		r(t, e);
 		function t() {
@@ -6826,7 +6957,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			this.childNodes[0].setInheritedAttributes(e, t, n, !0), this.childNodes[1].setInheritedAttributes(e, !1, n + 2, r);
 		}, t.defaults = i({}, a.AbstractMmlNode.defaults), t;
 	}(a.AbstractMmlNode);
-})), ot = /* @__PURE__ */ e(((e, t, n) => {
+})), _t = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6850,7 +6981,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMstyle = void 0;
-	var a = P(), o = Ke();
+	var a = N(), o = rt();
 	e.MmlMstyle = function(e) {
 		r(t, e);
 		function t() {
@@ -6886,7 +7017,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			infixlinebreakstyle: "before"
 		}), t;
 	}(a.AbstractMmlLayoutNode);
-})), st = /* @__PURE__ */ e(((e, t, n) => {
+})), vt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6910,7 +7041,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMerror = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMerror = function(e) {
 		r(t, e);
 		function t() {
@@ -6937,7 +7068,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaults = i({}, a.AbstractMmlNode.defaults), t;
 	}(a.AbstractMmlNode);
-})), ct = /* @__PURE__ */ e(((e, t, n) => {
+})), yt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -6961,7 +7092,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMpadded = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMpadded = function(e) {
 		r(t, e);
 		function t() {
@@ -6981,7 +7112,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			voffset: 0
 		}), t;
 	}(a.AbstractMmlLayoutNode);
-})), lt = /* @__PURE__ */ e(((e, t, n) => {
+})), bt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7005,7 +7136,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMphantom = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMphantom = function(e) {
 		r(t, e);
 		function t() {
@@ -7020,7 +7151,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaults = i({}, a.AbstractMmlLayoutNode.defaults), t;
 	}(a.AbstractMmlLayoutNode);
-})), ut = /* @__PURE__ */ e(((e, t, n) => {
+})), xt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7054,7 +7185,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMfenced = void 0;
-	var o = P();
+	var o = N();
 	e.MmlMfenced = function(e) {
 		r(t, e);
 		function t() {
@@ -7123,7 +7254,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			separators: ","
 		}), t;
 	}(o.AbstractMmlNode);
-})), dt = /* @__PURE__ */ e(((e, t, n) => {
+})), St = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7147,7 +7278,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMenclose = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMenclose = function(e) {
 		r(t, e);
 		function t() {
@@ -7176,7 +7307,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e = this.childNodes[0].setTeXclass(e), this.updateTeXclass(this.childNodes[0]), e;
 		}, t.defaults = i(i({}, a.AbstractMmlNode.defaults), { notation: "longdiv" }), t;
 	}(a.AbstractMmlNode);
-})), ft = /* @__PURE__ */ e(((e, t, n) => {
+})), Ct = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7200,7 +7331,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMaction = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMaction = function(e) {
 		r(t, e);
 		function t() {
@@ -7258,7 +7389,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			selection: 1
 		}), t;
 	}(a.AbstractMmlNode);
-})), pt = /* @__PURE__ */ e(((e, t, n) => {
+})), wt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7282,7 +7413,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMsup = e.MmlMsub = e.MmlMsubsup = void 0;
-	var a = P(), o = function(e) {
+	var a = N(), o = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -7374,7 +7505,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaults = i({}, o.defaults), t;
 	}(o);
-})), mt = /* @__PURE__ */ e(((e, t, n) => {
+})), Tt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7398,7 +7529,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMover = e.MmlMunder = e.MmlMunderover = void 0;
-	var a = P(), o = function(e) {
+	var a = N(), o = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -7515,7 +7646,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			"accentunder"
 		], t;
 	}(o);
-})), ht = /* @__PURE__ */ e(((e, t, n) => {
+})), Et = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7539,7 +7670,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlNone = e.MmlMprescripts = e.MmlMmultiscripts = void 0;
-	var a = P(), o = pt();
+	var a = N(), o = wt();
 	e.MmlMmultiscripts = function(e) {
 		r(t, e);
 		function t() {
@@ -7620,7 +7751,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			e.prototype.verifyTree.call(this, t), this.parent && !this.parent.isKind("mmultiscripts") && this.mError(this.kind + " must be a child of mmultiscripts", t, !0);
 		}, t.defaults = i({}, a.AbstractMmlNode.defaults), t;
 	}(a.AbstractMmlNode);
-})), gt = /* @__PURE__ */ e(((e, t, n) => {
+})), Dt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7654,7 +7785,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMtable = void 0;
-	var o = P(), s = F();
+	var o = N(), s = P();
 	e.MmlMtable = function(e) {
 		r(t, e);
 		function t() {
@@ -7775,7 +7906,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			minlabelspacing: "0.8em"
 		}), t;
 	}(o.AbstractMmlNode);
-})), _t = /* @__PURE__ */ e(((e, t, n) => {
+})), Ot = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7809,7 +7940,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMlabeledtr = e.MmlMtr = void 0;
-	var o = P(), s = Ke(), c = F(), l = function(e) {
+	var o = N(), s = rt(), c = P(), l = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -7921,7 +8052,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t;
 	}(l);
-})), vt = /* @__PURE__ */ e(((e, t, n) => {
+})), kt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -7945,7 +8076,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMtd = void 0;
-	var a = P(), o = Ke();
+	var a = N(), o = rt();
 	e.MmlMtd = function(e) {
 		r(t, e);
 		function t() {
@@ -7981,7 +8112,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			groupalign: o.INHERIT
 		}), t;
 	}(a.AbstractMmlBaseNode);
-})), yt = /* @__PURE__ */ e(((e, t, n) => {
+})), At = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8005,7 +8136,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMaligngroup = void 0;
-	var a = P(), o = Ke();
+	var a = N(), o = rt();
 	e.MmlMaligngroup = function(e) {
 		r(t, e);
 		function t() {
@@ -8027,7 +8158,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			t = this.addInheritedAttributes(t, this.attributes.getAllAttributes()), e.prototype.setChildInheritedAttributes.call(this, t, n, r, i);
 		}, t.defaults = i(i({}, a.AbstractMmlLayoutNode.defaults), { groupalign: o.INHERIT }), t;
 	}(a.AbstractMmlLayoutNode);
-})), bt = /* @__PURE__ */ e(((e, t, n) => {
+})), jt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8051,7 +8182,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMalignmark = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMalignmark = function(e) {
 		r(t, e);
 		function t() {
@@ -8077,7 +8208,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaults = i(i({}, a.AbstractMmlNode.defaults), { edge: "left" }), t;
 	}(a.AbstractMmlNode);
-})), xt = /* @__PURE__ */ e(((e, t, n) => {
+})), Mt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8101,7 +8232,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlMglyph = void 0;
-	var a = P();
+	var a = N();
 	e.MmlMglyph = function(e) {
 		r(t, e);
 		function t() {
@@ -8126,7 +8257,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			valign: "0em"
 		}), t;
 	}(a.AbstractMmlTokenNode);
-})), St = /* @__PURE__ */ e(((e, t, n) => {
+})), Nt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8150,7 +8281,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlAnnotation = e.MmlAnnotationXML = e.MmlSemantics = void 0;
-	var a = P();
+	var a = N();
 	e.MmlSemantics = function(e) {
 		r(t, e);
 		function t() {
@@ -8212,7 +8343,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaults = i({}, o.defaults), t;
 	}(o);
-})), Ct = /* @__PURE__ */ e(((e, t, n) => {
+})), Pt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8236,7 +8367,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TeXAtom = void 0;
-	var a = P(), o = Qe(), s = function(e) {
+	var a = N(), o = lt(), s = function(e) {
 		r(t, e);
 		function t(t, n, r) {
 			var i = e.call(this, t, n, r) || this;
@@ -8267,7 +8398,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, t.defaults = i({}, a.AbstractMmlBaseNode.defaults), t;
 	}(a.AbstractMmlBaseNode);
 	e.TeXAtom = s, s.prototype.adjustTeXclass = o.MmlMo.prototype.adjustTeXclass;
-})), wt = /* @__PURE__ */ e(((e, t, n) => {
+})), Ft = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8291,7 +8422,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, i.apply(this, arguments);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MathChoice = void 0;
-	var a = P();
+	var a = N();
 	e.MathChoice = function(e) {
 		r(t, e);
 		function t() {
@@ -8320,12 +8451,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			this.parent.replaceChild(a, this), a.setInheritedAttributes(e, t, n, r);
 		}, t.defaults = i({}, a.AbstractMmlBaseNode.defaults), t;
 	}(a.AbstractMmlBaseNode);
-})), Tt = /* @__PURE__ */ e(((e) => {
+})), It = /* @__PURE__ */ e(((e) => {
 	var t;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MML = void 0;
-	var n = P(), r = Je(), i = Ye(), a = Xe(), o = Qe(), s = $e(), c = et(), l = tt(), u = nt(), d = rt(), f = it(), p = at(), m = ot(), h = st(), g = ct(), _ = lt(), v = ut(), y = dt(), b = ft(), x = pt(), S = mt(), C = ht(), w = gt(), T = _t(), E = vt(), D = yt(), O = bt(), k = xt(), A = St(), ee = Ct(), te = wt();
+	var n = N(), r = at(), i = ot(), a = st(), o = lt(), s = ut(), c = dt(), l = ft(), u = pt(), d = mt(), f = ht(), p = gt(), m = _t(), h = vt(), g = yt(), _ = bt(), v = xt(), y = St(), b = Ct(), x = wt(), S = Tt(), C = Et(), w = Dt(), T = Ot(), E = kt(), D = At(), O = jt(), k = Mt(), A = Nt(), ee = Pt(), te = Ft();
 	e.MML = (t = {}, t[r.MmlMath.prototype.kind] = r.MmlMath, t[i.MmlMi.prototype.kind] = i.MmlMi, t[a.MmlMn.prototype.kind] = a.MmlMn, t[o.MmlMo.prototype.kind] = o.MmlMo, t[s.MmlMtext.prototype.kind] = s.MmlMtext, t[c.MmlMspace.prototype.kind] = c.MmlMspace, t[l.MmlMs.prototype.kind] = l.MmlMs, t[u.MmlMrow.prototype.kind] = u.MmlMrow, t[u.MmlInferredMrow.prototype.kind] = u.MmlInferredMrow, t[d.MmlMfrac.prototype.kind] = d.MmlMfrac, t[f.MmlMsqrt.prototype.kind] = f.MmlMsqrt, t[p.MmlMroot.prototype.kind] = p.MmlMroot, t[m.MmlMstyle.prototype.kind] = m.MmlMstyle, t[h.MmlMerror.prototype.kind] = h.MmlMerror, t[g.MmlMpadded.prototype.kind] = g.MmlMpadded, t[_.MmlMphantom.prototype.kind] = _.MmlMphantom, t[v.MmlMfenced.prototype.kind] = v.MmlMfenced, t[y.MmlMenclose.prototype.kind] = y.MmlMenclose, t[b.MmlMaction.prototype.kind] = b.MmlMaction, t[x.MmlMsub.prototype.kind] = x.MmlMsub, t[x.MmlMsup.prototype.kind] = x.MmlMsup, t[x.MmlMsubsup.prototype.kind] = x.MmlMsubsup, t[S.MmlMunder.prototype.kind] = S.MmlMunder, t[S.MmlMover.prototype.kind] = S.MmlMover, t[S.MmlMunderover.prototype.kind] = S.MmlMunderover, t[C.MmlMmultiscripts.prototype.kind] = C.MmlMmultiscripts, t[C.MmlMprescripts.prototype.kind] = C.MmlMprescripts, t[C.MmlNone.prototype.kind] = C.MmlNone, t[w.MmlMtable.prototype.kind] = w.MmlMtable, t[T.MmlMlabeledtr.prototype.kind] = T.MmlMlabeledtr, t[T.MmlMtr.prototype.kind] = T.MmlMtr, t[E.MmlMtd.prototype.kind] = E.MmlMtd, t[D.MmlMaligngroup.prototype.kind] = D.MmlMaligngroup, t[O.MmlMalignmark.prototype.kind] = O.MmlMalignmark, t[k.MmlMglyph.prototype.kind] = k.MmlMglyph, t[A.MmlSemantics.prototype.kind] = A.MmlSemantics, t[A.MmlAnnotation.prototype.kind] = A.MmlAnnotation, t[A.MmlAnnotationXML.prototype.kind] = A.MmlAnnotationXML, t[ee.TeXAtom.prototype.kind] = ee.TeXAtom, t[te.MathChoice.prototype.kind] = te.MathChoice, t[n.TextNode.prototype.kind] = n.TextNode, t[n.XMLNode.prototype.kind] = n.XMLNode, t);
-})), Et = /* @__PURE__ */ e(((e, t, n) => {
+})), Lt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8344,7 +8475,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MmlFactory = void 0;
-	var i = Ge(), a = Tt();
+	var i = nt(), a = It();
 	e.MmlFactory = function(e) {
 		r(t, e);
 		function t() {
@@ -8358,7 +8489,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), t.defaultNodes = a.MML, t;
 	}(i.AbstractNodeFactory);
-})), Dt = /* @__PURE__ */ e(((e, t, n) => {
+})), Rt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8456,7 +8587,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return t.allocate.apply(t, o([], a(e), !1)), t;
 	}
 	e.BitFieldClass = c;
-})), Ot = /* @__PURE__ */ e(((e, t, n) => {
+})), zt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8504,7 +8635,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.AbstractMathDocument = e.resetAllOptions = e.resetOptions = e.RenderList = void 0;
-	var s = N(), c = ze(), l = Be(), u = He(), d = Ue(), f = Et(), p = Dt(), m = function(e) {
+	var s = M(), c = Xe(), l = Ze(), u = $e(), d = et(), f = Lt(), p = Rt(), m = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -8617,7 +8748,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 			return null;
 		}, t;
-	}(ke().PrioritizedList);
+	}(Be().PrioritizedList);
 	e.RenderList = m, e.resetOptions = {
 		all: !1,
 		processed: !1,
@@ -8916,7 +9047,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			})
 		}, t.ProcessBits = (0, p.BitFieldClass)("findMath", "compile", "getMetrics", "typeset", "updateDocument"), t;
 	}();
-})), kt = /* @__PURE__ */ e(((e, t, n) => {
+})), Bt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8941,7 +9072,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e !== null && e.apply(this, arguments) || this;
 		}
 		return t;
-	}(Ot().AbstractMathDocument);
+	}(zt().AbstractMathDocument);
 	e.AbstractHandler = function() {
 		function e(e, t) {
 			t === void 0 && (t = 5), this.documentClass = i, this.adaptor = e, this.priority = t;
@@ -8958,7 +9089,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return new this.documentClass(e, this.adaptor, t);
 		}, e.NAME = "generic", e;
 	}();
-})), At = /* @__PURE__ */ e(((e, t, n) => {
+})), Vt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -8977,7 +9108,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.HTMLMathItem = void 0;
-	var i = Ue();
+	var i = et();
 	e.HTMLMathItem = function(e) {
 		r(t, e);
 		function t(t, n, r, i, a) {
@@ -9029,7 +9160,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t;
 	}(i.AbstractMathItem);
-})), jt = /* @__PURE__ */ e(((e, t, n) => {
+})), Ht = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -9053,8 +9184,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e !== null && e.apply(this, arguments) || this;
 		}
 		return t;
-	}(He().AbstractMathList);
-})), Mt = /* @__PURE__ */ e(((e, t, n) => {
+	}($e().AbstractMathList);
+})), Ut = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -9073,7 +9204,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.HTMLDomStrings = void 0;
-	var i = N();
+	var i = M();
 	e.HTMLDomStrings = function() {
 		function e(e) {
 			e === void 0 && (e = null);
@@ -9133,7 +9264,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			processHtmlClass: "mathjax_process"
 		}, e;
 	}();
-})), Nt = /* @__PURE__ */ e(((e, t, n) => {
+})), Wt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -9183,7 +9314,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.HTMLDocument = void 0;
-	var s = Ot(), c = N(), l = At(), u = jt(), d = Mt(), f = Ue();
+	var s = zt(), c = M(), l = Vt(), u = Ht(), d = Ut(), f = et();
 	e.HTMLDocument = function(e) {
 		r(t, e);
 		function t(t, n, r) {
@@ -9348,7 +9479,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			DomStrings: null
 		}), t;
 	}(s.AbstractMathDocument);
-})), Pt = /* @__PURE__ */ e(((e, t, n) => {
+})), Gt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -9367,7 +9498,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.HTMLHandler = void 0;
-	var i = kt(), a = Nt();
+	var i = Bt(), a = Wt();
 	e.HTMLHandler = function(e) {
 		r(t, e);
 		function t() {
@@ -9390,17 +9521,17 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e.prototype.create.call(this, t, n);
 		}, t;
 	}(i.AbstractHandler);
-})), Ft = /* @__PURE__ */ e(((e) => {
+})), Kt = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.RegisterHTMLHandler = void 0;
-	var t = je(), n = Pt();
+	var t = He(), n = Gt();
 	function r(e) {
 		var r = new n.HTMLHandler(e);
 		return t.mathjax.handlers.register(r), r;
 	}
 	e.RegisterHTMLHandler = r;
-})), It = /* @__PURE__ */ e(((e) => {
+})), qt = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.AbstractFindMath = void 0;
-	var t = N();
+	var t = M();
 	e.AbstractFindMath = function() {
 		function e(e) {
 			var n = this.constructor;
@@ -9408,7 +9539,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return e.OPTIONS = {}, e;
 	}();
-})), Lt = /* @__PURE__ */ e(((e, t, n) => {
+})), Jt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -9443,7 +9574,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.FindTeX = void 0;
-	var a = It(), o = F(), s = Ue();
+	var a = qt(), o = P(), s = et();
 	e.FindTeX = function(e) {
 		r(t, e);
 		function t(t) {
@@ -9500,7 +9631,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			processRefs: !0
 		}, t;
 	}(a.AbstractFindMath);
-})), I = /* @__PURE__ */ e(((e, t, n) => {
+})), F = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -9532,7 +9663,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var o = P(), s = Qe(), c;
+	var o = N(), s = lt(), c;
 	(function(e) {
 		var t = /* @__PURE__ */ new Map([
 			["autoOP", !0],
@@ -9679,7 +9810,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		e.getForm = D;
 	})(c ||= {}), e.default = c;
-})), Rt = /* @__PURE__ */ e(((e, t, n) => {
+})), Yt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -9694,7 +9825,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var a = P(), o = i(I()), s;
+	var a = N(), o = i(F()), s;
 	(function(e) {
 		e.cleanStretchy = function(e) {
 			var t, n, i = e.data;
@@ -9868,7 +9999,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			e.data.root.setInheritedAttributes({}, e.math.display, 0, !1);
 		};
 	})(s ||= {}), e.default = s;
-})), L = /* @__PURE__ */ e(((e) => {
+})), I = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.default = function() {
 		function e(t, n) {
 			var r = [...arguments].slice(2);
@@ -9882,7 +10013,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return r.join("");
 		}, e.pattern = /%(\d+|\{\d+\}|\{[a-z]+:\%\d+(?:\|(?:%\{\d+\}|%.|[^\}])*)+\}|.)/g, e;
 	}();
-})), R = /* @__PURE__ */ e(((e, t, n) => {
+})), L = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -9913,7 +10044,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var o = P(), s = a(I()), c = a(z()), l = a(L()), u = Ne(), d;
+	var o = N(), s = a(F()), c = a(R()), l = a(I()), u = We(), d;
 	(function(e) {
 		var t = 7.2, n = {
 			em: function(e) {
@@ -10163,15 +10294,15 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return n;
 		}
 		e.MmlFilterAttribute = re;
-		function j(e) {
+		function ie(e) {
 			var t = e.stack.env.font;
 			return t ? { mathvariant: t } : {};
 		}
-		e.getFontDef = j;
-		function ie(e, t, n) {
+		e.getFontDef = ie;
+		function ae(e, t, n) {
 			var r, a;
 			t === void 0 && (t = null), n === void 0 && (n = !1);
-			var o = ae(e);
+			var o = oe(e);
 			if (t) try {
 				for (var s = i(Object.keys(o)), c = s.next(); !c.done; c = s.next()) {
 					var u = c.value;
@@ -10191,16 +10322,16 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 			return o;
 		}
-		e.keyvalOptions = ie;
-		function ae(e) {
-			for (var t, n, i = {}, a = e, o, s, c; a;) t = r(se(a, ["=", ","]), 3), s = t[0], o = t[1], a = t[2], o === "=" ? (n = r(se(a, [","]), 3), c = n[0], o = n[1], a = n[2], c = c === "false" || c === "true" ? JSON.parse(c) : c, i[s] = c) : s && (i[s] = !0);
+		e.keyvalOptions = ae;
+		function oe(e) {
+			for (var t, n, i = {}, a = e, o, s, c; a;) t = r(ce(a, ["=", ","]), 3), s = t[0], o = t[1], a = t[2], o === "=" ? (n = r(ce(a, [","]), 3), c = n[0], o = n[1], a = n[2], c = c === "false" || c === "true" ? JSON.parse(c) : c, i[s] = c) : s && (i[s] = !0);
 			return i;
 		}
-		function oe(e, t) {
+		function se(e, t) {
 			for (; t > 0;) e = e.trim().slice(1, -1), t--;
 			return e.trim();
 		}
-		function se(e, t) {
+		function ce(e, t) {
 			for (var n = e.length, r = 0, i = "", a = 0, o = 0, s = !0, c = !1; a < n;) {
 				var u = e[a++];
 				switch (u) {
@@ -10213,7 +10344,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 						break;
 					default:
 						if (!r && t.indexOf(u) !== -1) return [
-							c ? "true" : oe(i, o),
+							c ? "true" : se(i, o),
 							u,
 							e.slice(a)
 						];
@@ -10223,13 +10354,13 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 			if (r) throw new l.default("ExtraOpenMissingClose", "Extra open brace or missing close brace");
 			return [
-				c ? "true" : oe(i, o),
+				c ? "true" : se(i, o),
 				"",
 				e.slice(a)
 			];
 		}
 	})(d ||= {}), e.default = d;
-})), zt = /* @__PURE__ */ e(((e, t, n) => {
+})), Xt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -10263,7 +10394,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var s = o(I());
+	var s = o(F());
 	e.default = function() {
 		function e(e, t, n) {
 			this._factory = e, this._env = t, this.global = {}, this.stack = [], this.global = { isInner: n }, this.stack = [this._factory.create("start", this.global)], t && (this.stack[0].env = t), this.env = this.stack[0].env;
@@ -10310,7 +10441,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return "stack[\n  " + this.stack.join("\n  ") + "\n]";
 		}, e;
 	}();
-})), z = /* @__PURE__ */ e(((e, t, n) => {
+})), R = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -10344,7 +10475,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var s = o(R()), c = o(zt()), l = o(L()), u = P();
+	var s = o(L()), c = o(Xt()), l = o(I()), u = N();
 	e.default = function() {
 		function e(e, t, n) {
 			var i, a;
@@ -10545,7 +10676,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return (t = this.configuration.nodeFactory).create.apply(t, a([e], i(n), !1));
 		}, e;
 	}();
-})), Bt = /* @__PURE__ */ e(((e, t, n) => {
+})), Zt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -10595,7 +10726,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.BaseItem = e.MmlStack = void 0;
-	var c = s(L()), l = function() {
+	var c = s(I()), l = function() {
 		function e(e) {
 			this._nodes = e;
 		}
@@ -10733,7 +10864,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			middle: ["ExtraMiddle", "Extra \\middle"]
 		}, t;
 	}(l);
-})), Vt = /* @__PURE__ */ e(((e, t, n) => {
+})), Qt = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -10752,7 +10883,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})(), i;
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var a = Bt(), o = We(), s = function(e) {
+	var a = Zt(), o = tt(), s = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -10767,7 +10898,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.DefaultStackItems = (i = {}, i[s.prototype.kind] = s, i), t;
 	}(o.AbstractFactory);
-})), Ht = /* @__PURE__ */ e(((e, t, n) => {
+})), $t = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -10791,7 +10922,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.NodeFactory = void 0;
-	var o = a(I());
+	var o = a(F());
 	e.NodeFactory = function() {
 		function e() {
 			this.mmlFactory = null, this.factory = {
@@ -10827,7 +10958,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.factory[e];
 		}, e;
 	}();
-})), Ut = /* @__PURE__ */ e(((e, t, n) => {
+})), en = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -10861,7 +10992,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var s = o(Vt()), c = Ht(), l = o(I()), u = N();
+	var s = o(Qt()), c = $t(), l = o(F()), u = M();
 	e.default = function() {
 		function e(e, t) {
 			t === void 0 && (t = []), this.options = {}, this.packageData = /* @__PURE__ */ new Map(), this.parsers = [], this.root = null, this.nodeLists = {}, this.error = !1, this.handlers = e.handlers, this.nodeFactory = new c.NodeFactory(), this.nodeFactory.configuration = this, this.nodeFactory.setCreators(e.nodes), this.itemFactory = new s.default(e.items), this.itemFactory.configuration = this, u.defaultOptions.apply(void 0, i([this.options], r(t), !1)), (0, u.defaultOptions)(this.options, e.options);
@@ -10922,7 +11053,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return !!e;
 		}, e;
 	}();
-})), Wt = /* @__PURE__ */ e(((e, t, n) => {
+})), tn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -10953,7 +11084,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TagsFactory = e.AllTags = e.NoTags = e.AbstractTags = e.TagInfo = e.Label = void 0;
-	var o = a(z()), s = function() {
+	var o = a(R()), s = function() {
 		function e(e, t) {
 			e === void 0 && (e = "???"), t === void 0 && (t = ""), this.tag = e, this.id = t;
 		}
@@ -11108,7 +11239,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e.create(n);
 		};
 	})(e.TagsFactory ||= {});
-})), Gt = /* @__PURE__ */ e(((e, t, n) => {
+})), nn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -11137,7 +11268,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SubHandlers = e.SubHandler = e.MapHandler = void 0;
-	var a = ke(), o = Re(), s;
+	var a = Be(), o = Ye(), s;
 	(function(e) {
 		var t = /* @__PURE__ */ new Map();
 		e.register = function(e) {
@@ -11296,7 +11427,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.map.keys();
 		}, e;
 	}();
-})), B = /* @__PURE__ */ e(((e, t, n) => {
+})), z = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -11325,7 +11456,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.ParserConfiguration = e.ConfigurationHandler = e.Configuration = void 0;
-	var a = N(), o = Gt(), s = Re(), c = ke(), l = Wt();
+	var a = M(), o = nn(), s = Ye(), c = Be(), l = tn();
 	e.Configuration = function() {
 		function e(e, t, n, r, i, a, o, s, c, l, u, d, f) {
 			t === void 0 && (t = {}), n === void 0 && (n = {}), r === void 0 && (r = {}), i === void 0 && (i = {}), a === void 0 && (a = {}), o === void 0 && (o = {}), s === void 0 && (s = []), c === void 0 && (c = []), l === void 0 && (l = null), u === void 0 && (u = null), this.name = e, this.handler = t, this.fallback = n, this.items = r, this.tags = i, this.options = a, this.nodes = o, this.preprocessors = s, this.postprocessors = c, this.initMethod = l, this.configMethod = u, this.priority = d, this.parser = f, this.handler = Object.assign({
@@ -11491,7 +11622,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, e;
 	}();
-})), Kt = /* @__PURE__ */ e(((e) => {
+})), rn = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.Macro = e.Symbol = void 0, e.Symbol = function() {
 		function e(e, t, n) {
 			this._symbol = e, this._char = t, this._attributes = n;
@@ -11539,7 +11670,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			configurable: !0
 		}), e;
 	}();
-})), V = /* @__PURE__ */ e(((e, t, n) => {
+})), B = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -11587,7 +11718,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.EnvironmentMap = e.CommandMap = e.MacroMap = e.DelimiterMap = e.CharacterMap = e.AbstractParseMap = e.RegExpMap = e.AbstractSymbolMap = e.parseResult = void 0;
-	var s = Kt(), c = Gt();
+	var s = rn(), c = nn();
 	function l(e) {
 		return e === void 0 || e;
 	}
@@ -11731,7 +11862,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return !a || !o ? null : l(this.parser(n, a.symbol, o, a.args));
 		}, t;
 	}(p);
-})), qt = /* @__PURE__ */ e(((e, t, n) => {
+})), an = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -11771,7 +11902,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.EquationItem = e.EqnArrayItem = e.ArrayItem = e.DotsItem = e.NonscriptItem = e.NotItem = e.FnItem = e.MmlItem = e.CellItem = e.PositionItem = e.StyleItem = e.EndItem = e.BeginItem = e.RightItem = e.Middle = e.LeftItem = e.OverItem = e.SubsupItem = e.PrimeItem = e.CloseItem = e.OpenItem = e.StopItem = e.StartItem = void 0;
-	var s = Gt(), c = Ne(), l = P(), u = o(L()), d = o(R()), f = o(I()), p = Bt();
+	var s = nn(), c = We(), l = N(), u = o(I()), d = o(L()), f = o(F()), p = Zt();
 	e.StartItem = function(e) {
 		r(t, e);
 		function t(t, n) {
@@ -12359,7 +12490,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e.prototype.checkItem.call(this, t);
 		}, t;
 	}(p.BaseItem);
-})), H = /* @__PURE__ */ e(((e) => {
+})), V = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TexConstant = void 0, (function(e) {
 		e.Variant = {
 			NORMAL: "normal",
@@ -12472,7 +12603,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			PC: "pc"
 		};
 	})(e.TexConstant ||= {});
-})), U = /* @__PURE__ */ e(((e) => {
+})), H = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.px = e.emRounded = e.em = e.percent = e.length2em = e.MATHSPACE = e.RELUNITS = e.UNITS = e.BIGDIMEN = void 0, e.BIGDIMEN = 1e6, e.UNITS = {
 		px: 1,
 		in: 96,
@@ -12532,7 +12663,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return n === void 0 && (n = -e.BIGDIMEN), r === void 0 && (r = 16), t *= r, n && t < n && (t = n), Math.abs(t) < .1 ? "0" : t.toFixed(1).replace(/\.0$/, "") + "px";
 	}
 	e.px = a;
-})), W = /* @__PURE__ */ e(((e, t, n) => {
+})), on = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__assign || function() {
 		return r = Object.assign || function(e) {
 			for (var t, n = 1, r = arguments.length; n < r; n++) for (var i in t = arguments[n], t) Object.prototype.hasOwnProperty.call(t, i) && (e[i] = t[i]);
@@ -12581,7 +12712,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var l = o(qt()), u = c(I()), d = c(L()), f = c(z()), p = H(), m = c(R()), h = P(), g = Wt(), _ = U(), v = Ne(), y = N(), b = {}, x = 1.2 / .85, S = {
+	var l = o(an()), u = c(F()), d = c(I()), f = c(R()), p = V(), m = c(L()), h = N(), g = tn(), _ = H(), v = We(), y = M(), b = {}, x = 1.2 / .85, S = {
 		fontfamily: 1,
 		fontsize: 1,
 		fontweight: 1,
@@ -13032,7 +13163,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			a
 		]));
 	}, e.default = b;
-})), Jt = /* @__PURE__ */ e(((e, t, n) => {
+})), sn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -13056,7 +13187,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var o = a(I()), s = H(), c = a(R()), l;
+	var o = a(F()), s = V(), c = a(L()), l;
 	(function(e) {
 		function t(e, t) {
 			var n = c.default.getFontDef(e), r = e.stack.env;
@@ -13113,7 +13244,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		e.environment = p;
 	})(l ||= {}), e.default = l;
-})), Yt = /* @__PURE__ */ e(((e, t, n) => {
+})), cn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__createBinding || (Object.create ? (function(e, t, n, r) {
 		r === void 0 && (r = n);
 		var i = Object.getOwnPropertyDescriptor(t, n);
@@ -13141,7 +13272,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var s = a(V()), c = H(), l = o(W()), u = o(Jt()), d = o(R()), f = P(), p = U();
+	var s = a(B()), c = V(), l = o(on()), u = o(sn()), d = o(L()), f = N(), p = H();
 	new s.RegExpMap("letter", u.default.variable, /[a-z]/i), new s.RegExpMap("digit", u.default.digit, /[0-9.,]/), new s.RegExpMap("command", u.default.controlSequence, /^\\/), new s.MacroMap("special", {
 		"{": "Open",
 		"}": "Close",
@@ -14000,7 +14131,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		"⊵": "⋭",
 		"∃": "∄"
 	});
-})), Xt = /* @__PURE__ */ e(((e, t, n) => {
+})), ln = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -14054,9 +14185,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	}, l;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.BaseConfiguration = e.BaseTags = e.Other = void 0;
-	var u = B(), d = Gt(), f = c(L()), p = c(I()), m = V(), h = o(qt()), g = Wt();
-	Yt();
-	var _ = Ze();
+	var u = z(), d = nn(), f = c(I()), p = c(F()), m = B(), h = o(an()), g = tn();
+	cn();
+	var _ = ct();
 	new m.CharacterMap("remap", null, {
 		"-": "−",
 		"*": "∗",
@@ -14134,7 +14265,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		tags: { base: S },
 		postprocessors: [[x, -4]]
 	});
-})), Zt = /* @__PURE__ */ e(((e, t, n) => {
+})), un = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -14176,8 +14307,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TeX = void 0;
-	var s = ze(), c = N(), l = Lt(), u = o(Rt()), d = o(I()), f = o(z()), p = o(L()), m = o(Ut()), h = Wt(), g = B();
-	Xt(), e.TeX = function(e) {
+	var s = Xe(), c = M(), l = Jt(), u = o(Yt()), d = o(F()), f = o(R()), p = o(I()), m = o(en()), h = tn(), g = z();
+	ln(), e.TeX = function(e) {
 		r(t, e);
 		function t(n) {
 			n === void 0 && (n = {});
@@ -14234,7 +14365,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}), t;
 	}(s.AbstractInputJax);
-})), Qt = /* @__PURE__ */ e(((e, t, n) => {
+})), dn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -14260,7 +14391,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.FlalignItem = e.MultlineItem = void 0;
-	var o = qt(), s = a(R()), c = a(I()), l = a(L()), u = H();
+	var o = an(), s = a(L()), c = a(F()), l = a(I()), u = V();
 	e.MultlineItem = function(e) {
 		r(t, e);
 		function t(t) {
@@ -14326,7 +14457,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t;
 	}(o.EqnArrayItem);
-})), $t = /* @__PURE__ */ e(((e, t, n) => {
+})), fn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__assign || function() {
 		return r = Object.assign || function(e) {
 			for (var t, n = 1, r = arguments.length; n < r; n++) for (var i in t = arguments[n], t) Object.prototype.hasOwnProperty.call(t, i) && (e[i] = t[i]);
@@ -14352,7 +14483,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.NEW_OPS = e.AmsMethods = void 0;
-	var o = a(R()), s = a(Jt()), c = a(I()), l = H(), u = a(z()), d = a(L()), f = Kt(), p = a(W()), m = P();
+	var o = a(L()), s = a(sn()), c = a(F()), l = V(), u = a(R()), d = a(I()), f = rn(), p = a(on()), m = N();
 	e.AmsMethods = {}, e.AmsMethods.AmsEqnArray = function(e, t, n, r, i, a, s) {
 		var c = e.GetBrackets("\\begin{" + t.getName() + "}"), l = p.default.EqnArray(e, t, n, r, i, a, s);
 		return o.default.setArrayAlign(l, c);
@@ -14507,7 +14638,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		var n = e.GetStar(), r = o.default.trimSpaces(e.GetArgument(t));
 		e.tags.tag(r, n);
 	}, e.AmsMethods.HandleNoTag = p.default.HandleNoTag, e.AmsMethods.HandleRef = p.default.HandleRef, e.AmsMethods.Macro = p.default.Macro, e.AmsMethods.Accent = p.default.Accent, e.AmsMethods.Tilde = p.default.Tilde, e.AmsMethods.Array = p.default.Array, e.AmsMethods.Spacer = p.default.Spacer, e.AmsMethods.NamedOp = p.default.NamedOp, e.AmsMethods.EqnArray = p.default.EqnArray, e.AmsMethods.Equation = p.default.Equation;
-})), en = /* @__PURE__ */ e(((e, t, n) => {
+})), pn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__createBinding || (Object.create ? (function(e, t, n, r) {
 		r === void 0 && (r = n);
 		var i = Object.getOwnPropertyDescriptor(t, n);
@@ -14535,7 +14666,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var s = $t(), c = a(V()), l = H(), u = o(Jt()), d = o(R()), f = P(), p = U();
+	var s = fn(), c = a(B()), l = V(), u = o(sn()), d = o(L()), f = N(), p = H();
 	new c.CharacterMap("AMSmath-mathchar0mo", u.default.mathchar0mo, { iiiint: ["⨌", { texClass: f.TEXCLASS.OP }] }), new c.RegExpMap("AMSmath-operatorLetter", s.AmsMethods.operatorLetter, /[-*]/i), new c.CommandMap("AMSmath-macros", {
 		mathring: ["Accent", "02DA"],
 		nobreakspace: "Tilde",
@@ -15090,7 +15221,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		implies: ["Macro", "\\;\\Longrightarrow\\;"],
 		impliedby: ["Macro", "\\;\\Longleftarrow\\;"]
 	}, s.AmsMethods);
-})), tn = /* @__PURE__ */ e(((e, t, n) => {
+})), mn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -15109,9 +15240,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})(), i;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.AmsConfiguration = e.AmsTags = void 0;
-	var a = B(), o = Qt(), s = Wt(), c = $t();
-	en();
-	var l = V(), u = function(e) {
+	var a = z(), o = dn(), s = tn(), c = fn();
+	pn();
+	var l = B(), u = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -15154,7 +15285,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}
 	});
-})), nn = /* @__PURE__ */ e(((e, t, n) => {
+})), hn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -15169,7 +15300,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.BoldsymbolConfiguration = e.rewriteBoldTokens = e.createBoldToken = e.BoldsymbolMethods = void 0;
-	var a = B(), o = i(I()), s = H(), c = V(), l = Ht(), u = {};
+	var a = z(), o = i(F()), s = V(), c = B(), l = $t(), u = {};
 	u[s.TexConstant.Variant.NORMAL] = s.TexConstant.Variant.BOLD, u[s.TexConstant.Variant.ITALIC] = s.TexConstant.Variant.BOLDITALIC, u[s.TexConstant.Variant.FRAKTUR] = s.TexConstant.Variant.BOLDFRAKTUR, u[s.TexConstant.Variant.SCRIPT] = s.TexConstant.Variant.BOLDSCRIPT, u[s.TexConstant.Variant.SANSSERIF] = s.TexConstant.Variant.BOLDSANSSERIF, u["-tex-calligraphic"] = "-tex-bold-calligraphic", u["-tex-oldstyle"] = "-tex-bold-oldstyle", u["-tex-mathit"] = s.TexConstant.Variant.BOLDITALIC, e.BoldsymbolMethods = {}, e.BoldsymbolMethods.Boldsymbol = function(e, t) {
 		var n = e.stack.env.boldsymbol;
 		e.stack.env.boldsymbol = !0;
@@ -15206,7 +15337,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		nodes: { token: d },
 		postprocessors: [f]
 	});
-})), rn = /* @__PURE__ */ e(((e, t, n) => {
+})), gn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -15227,7 +15358,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.BraketItem = void 0;
-	var a = Bt(), o = P(), s = i(R());
+	var a = Zt(), o = N(), s = i(L());
 	e.BraketItem = function(e) {
 		r(t, e);
 		function t() {
@@ -15269,12 +15400,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			});
 		}, t;
 	}(a.BaseItem);
-})), an = /* @__PURE__ */ e(((e, t, n) => {
+})), _n = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var i = r(W()), a = P(), o = r(L()), s = {};
+	var i = r(on()), a = N(), o = r(I()), s = {};
 	s.Macro = i.default.Macro, s.Braket = function(e, t, n, r, i, a) {
 		var s = e.GetNext();
 		if (s === "") throw new o.default("MissingArgFor", "Missing argument for %1", e.currentCS);
@@ -15309,12 +15440,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}, n), e.Push(s), s = e.create("node", "TeXAtom", [], { texClass: a.TEXCLASS.OPEN }), e.Push(s);
 		}
 	}, e.default = s;
-})), on = /* @__PURE__ */ e(((e, t, n) => {
+})), vn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var i = V(), a = r(an());
+	var i = B(), a = r(_n());
 	new i.CommandMap("Braket-macros", {
 		bra: [
 			"Macro",
@@ -15376,23 +15507,23 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		],
 		"|": "Bar"
 	}, a.default), new i.MacroMap("Braket-characters", { "|": "Bar" }, a.default);
-})), sn = /* @__PURE__ */ e(((e) => {
+})), yn = /* @__PURE__ */ e(((e) => {
 	var t;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.BraketConfiguration = void 0;
-	var n = B(), r = rn();
-	on(), e.BraketConfiguration = n.Configuration.create("braket", {
+	var n = z(), r = gn();
+	vn(), e.BraketConfiguration = n.Configuration.create("braket", {
 		handler: {
 			character: ["Braket-characters"],
 			macro: ["Braket-macros"]
 		},
 		items: (t = {}, t[r.BraketItem.prototype.kind] = r.BraketItem, t)
 	});
-})), cn = /* @__PURE__ */ e(((e, t, n) => {
+})), bn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.EncloseConfiguration = e.EncloseMethods = e.ENCLOSE_OPTIONS = void 0;
-	var i = B(), a = V(), o = r(R());
+	var i = z(), a = B(), o = r(L());
 	e.ENCLOSE_OPTIONS = {
 		"data-arrowhead": 1,
 		color: 1,
@@ -15405,12 +15536,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		var r = t.GetArgument(n).replace(/,/g, " "), i = t.GetBrackets(n, ""), a = t.ParseArg(n), s = o.default.keyvalOptions(i, e.ENCLOSE_OPTIONS);
 		s.notation = r, t.Push(t.create("node", "menclose", [a], s));
 	}, new a.CommandMap("enclose", { enclose: "Enclose" }, e.EncloseMethods), e.EncloseConfiguration = i.Configuration.create("enclose", { handler: { macro: ["enclose"] } });
-})), ln = /* @__PURE__ */ e(((e, t, n) => {
+})), xn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CancelConfiguration = e.CancelMethods = void 0;
-	var i = B(), a = H(), o = V(), s = r(R()), c = cn();
+	var i = z(), a = V(), o = B(), s = r(L()), c = bn();
 	e.CancelMethods = {}, e.CancelMethods.Cancel = function(e, t, n) {
 		var r = e.GetBrackets(t, ""), i = e.ParseArg(t), a = s.default.keyvalOptions(r, c.ENCLOSE_OPTIONS);
 		a.notation = n, e.Push(e.create("node", "menclose", [i], a));
@@ -15431,7 +15562,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		xcancel: ["Cancel", a.TexConstant.Notation.UPDIAGONALSTRIKE + " " + a.TexConstant.Notation.DOWNDIAGONALSTRIKE],
 		cancelto: "CancelTo"
 	}, e.CancelMethods), e.CancelConfiguration = i.Configuration.create("cancel", { handler: { macro: ["cancel"] } });
-})), un = /* @__PURE__ */ e(((e, t, n) => {
+})), Sn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -15465,7 +15596,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.EmpheqUtil = void 0;
-	var s = o(R()), c = o(z());
+	var s = o(L()), c = o(R());
 	e.EmpheqUtil = {
 		environment: function(e, t, n, a) {
 			var o = a[0], s = e.itemFactory.create(o + "-begin").setProperties({
@@ -15574,7 +15705,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.allowEnv.hasOwnProperty(e.replace(/\*$/, "")) || !1;
 		}
 	};
-})), dn = /* @__PURE__ */ e(((e, t, n) => {
+})), Cn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -15595,7 +15726,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	}, a;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CasesConfiguration = e.CasesMethods = e.CasesTags = e.CasesBeginItem = void 0;
-	var o = B(), s = V(), c = i(R()), l = i(W()), u = i(L()), d = qt(), f = tn(), p = un(), m = function(e) {
+	var o = z(), s = B(), c = i(L()), l = i(on()), u = i(I()), d = an(), f = mn(), p = Sn(), m = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -15670,7 +15801,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		items: (a = {}, a[m.prototype.kind] = m, a),
 		tags: { cases: h }
 	});
-})), fn = /* @__PURE__ */ e(((e, t, n) => {
+})), wn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -15685,7 +15816,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CenternotConfiguration = e.filterCenterOver = void 0;
-	var a = B(), o = i(z()), s = i(I()), c = V(), l = i(W());
+	var a = z(), o = i(R()), s = i(F()), c = B(), l = i(on());
 	new c.CommandMap("centernot", {
 		centerOver: "CenterOver",
 		centernot: [
@@ -15727,12 +15858,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		handler: { macro: ["centernot"] },
 		postprocessors: [u]
 	});
-})), pn = /* @__PURE__ */ e(((e, t, n) => {
+})), Tn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.ColorMethods = void 0;
-	var i = r(I()), a = r(R());
+	var i = r(F()), a = r(L());
 	function o(e) {
 		var t = `+${e}`, n = e.replace(/^.*?([a-z]*)$/, "$1");
 		return {
@@ -15765,7 +15896,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		});
 		i.default.setProperties(u, o(c.padding)), e.Push(u);
 	};
-})), mn = /* @__PURE__ */ e(((e) => {
+})), En = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.COLORS = void 0, e.COLORS = /* @__PURE__ */ new Map([
 		["Apricot", "#FBB982"],
 		["Aquamarine", "#00B5BE"],
@@ -15836,7 +15967,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		["YellowGreen", "#98CC70"],
 		["YellowOrange", "#FAA21A"]
 	]);
-})), hn = /* @__PURE__ */ e(((e, t, n) => {
+})), Dn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -15851,7 +15982,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.ColorModel = void 0;
-	var a = i(L()), o = mn(), s = /* @__PURE__ */ new Map();
+	var a = i(I()), o = En(), s = /* @__PURE__ */ new Map();
 	e.ColorModel = function() {
 		function e() {
 			this.userColors = /* @__PURE__ */ new Map();
@@ -15919,9 +16050,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		var n = Math.floor(t * 255).toString(16);
 		return n.length < 2 && (n = "0" + n), `#${n}${n}${n}`;
 	});
-})), gn = /* @__PURE__ */ e(((e) => {
+})), On = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.ColorConfiguration = void 0;
-	var t = V(), n = B(), r = pn(), i = hn();
+	var t = B(), n = z(), r = Tn(), i = Dn();
 	new t.CommandMap("color", {
 		color: "Color",
 		textcolor: "TextColor",
@@ -15938,12 +16069,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			t.parseOptions.packageData.set("color", { model: new i.ColorModel() });
 		}
 	});
-})), _n = /* @__PURE__ */ e(((e, t, n) => {
+})), kn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var i = r(R()), a = r(L()), o = Kt(), s;
+	var i = r(L()), a = r(I()), o = rn(), s;
 	(function(e) {
 		function t(e, t) {
 			var n = [e, t.char];
@@ -16017,7 +16148,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		e.addEnvironment = m, e.NEW_DELIMITER = "new-Delimiter", e.NEW_COMMAND = "new-Command", e.NEW_ENVIRONMENT = "new-Environment";
 	})(s ||= {}), e.default = s;
-})), vn = /* @__PURE__ */ e(((e, t, n) => {
+})), An = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -16038,7 +16169,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.BeginEnvItem = void 0;
-	var a = i(L());
+	var a = i(I());
 	e.BeginEnvItem = function(e) {
 		r(t, e);
 		function t() {
@@ -16064,8 +16195,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			if (t.isKind("stop")) throw new a.default("EnvMissingEnd", "Missing \\end{%1}", this.getName());
 			return e.prototype.checkItem.call(this, t);
 		}, t;
-	}(Bt().BaseItem);
-})), yn = /* @__PURE__ */ e(((e, t, n) => {
+	}(Zt().BaseItem);
+})), jn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__createBinding || (Object.create ? (function(e, t, n, r) {
 		r === void 0 && (r = n);
 		var i = Object.getOwnPropertyDescriptor(t, n);
@@ -16093,7 +16224,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var s = o(L()), c = a(V()), l = o(W()), u = o(R()), d = o(_n()), f = {};
+	var s = o(I()), c = a(B()), l = o(on()), u = o(L()), d = o(kn()), f = {};
 	f.NewCommand = function(e, t) {
 		var n = d.default.GetCsNameArgument(e, t), r = d.default.GetArgCount(e, t), i = e.GetBrackets(t), a = e.GetArgument(t);
 		d.default.addMacro(e, n, f.Macro, [
@@ -16168,13 +16299,13 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return e.string = u.default.addArgs(e, n, e.string.slice(e.i)), e.i = 0, e.itemFactory.create("beginEnv").setProperty("name", t.getName());
 	}, f.Macro = l.default.Macro, e.default = f;
-})), bn = /* @__PURE__ */ e(((e, t, n) => {
+})), Mn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var i = r(yn());
-	new (V()).CommandMap("Newcommand-macros", {
+	var i = r(jn());
+	new (B()).CommandMap("Newcommand-macros", {
 		newcommand: "NewCommand",
 		renewcommand: "NewCommand",
 		newenvironment: "NewEnvironment",
@@ -16182,7 +16313,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		def: "MacroDef",
 		let: "Let"
 	}, i.default);
-})), xn = /* @__PURE__ */ e(((e, t, n) => {
+})), Nn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__createBinding || (Object.create ? (function(e, t, n, r) {
 		r === void 0 && (r = n);
 		var i = Object.getOwnPropertyDescriptor(t, n);
@@ -16210,9 +16341,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	}, s;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.NewcommandConfiguration = void 0;
-	var c = B(), l = vn(), u = o(_n());
-	bn();
-	var d = o(Jt()), f = a(V()), p = function(e) {
+	var c = z(), l = An(), u = o(kn());
+	Mn();
+	var d = o(sn()), f = a(B()), p = function(e) {
 		new f.DelimiterMap(u.default.NEW_DELIMITER, d.default.delimiter, {}), new f.CommandMap(u.default.NEW_COMMAND, {}, {}), new f.EnvironmentMap(u.default.NEW_ENVIRONMENT, d.default.environment, {}, {}), e.append(c.Configuration.local({
 			handler: {
 				character: [],
@@ -16229,12 +16360,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		options: { maxMacros: 1e3 },
 		init: p
 	});
-})), Sn = /* @__PURE__ */ e(((e, t, n) => {
+})), Pn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.ExtpfeilConfiguration = e.ExtpfeilMethods = void 0;
-	var i = B(), a = V(), o = $t(), s = r(_n()), c = xn(), l = r(L());
+	var i = z(), a = B(), o = fn(), s = r(kn()), c = Nn(), l = r(I());
 	e.ExtpfeilMethods = {}, e.ExtpfeilMethods.xArrow = o.AmsMethods.xArrow, e.ExtpfeilMethods.NewExtArrow = function(t, n) {
 		var r = t.GetArgument(n), i = t.GetArgument(n), a = t.GetArgument(n);
 		if (!r.match(/^\\([a-z]+|.)$/i)) throw new l.default("NewextarrowArg1", "First argument to %1 must be a control sequence name", n);
@@ -16285,9 +16416,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			c.NewcommandConfiguration.init(e);
 		}
 	});
-})), Cn = /* @__PURE__ */ e(((e) => {
+})), Fn = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.GensymbConfiguration = void 0;
-	var t = B(), n = H(), r = V();
+	var t = z(), n = V(), r = B();
 	function i(e, t) {
 		var r = t.attributes || {};
 		r.mathvariant = n.TexConstant.Variant.NORMAL, r.class = "MathML-Unit";
@@ -16301,7 +16432,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		perthousand: "‰",
 		micro: "µ"
 	}), e.GensymbConfiguration = t.Configuration.create("gensymb", { handler: { macro: ["gensymb-symbols"] } });
-})), wn = /* @__PURE__ */ e(((e, t, n) => {
+})), In = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -16322,7 +16453,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MathtoolsUtil = void 0;
-	var a = qt(), o = i(R()), s = i(z()), c = i(L()), l = Kt(), u = N(), d = Tn(), f = kn();
+	var a = an(), o = i(L()), s = i(R()), c = i(I()), l = rn(), u = M(), d = Ln(), f = Vn();
 	e.MathtoolsUtil = {
 		setDisplayLevel: function(e, t) {
 			if (t) {
@@ -16366,7 +16497,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return i && (r = `${i}{${r}}`), new s.default(r, e.stack.env, e.configuration).mml();
 		}
 	};
-})), Tn = /* @__PURE__ */ e(((e, t, n) => {
+})), Ln = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__assign || function() {
 		return r = Object.assign || function(e) {
 			for (var t, n = 1, r = arguments.length; n < r; n++) for (var i in t = arguments[n], t) Object.prototype.hasOwnProperty.call(t, i) && (e[i] = t[i]);
@@ -16402,7 +16533,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MathtoolsMethods = void 0;
-	var s = o(R()), c = $t(), l = o(W()), u = o(z()), d = o(L()), f = o(I()), p = P(), m = U(), h = N(), g = o(_n()), _ = o(yn()), v = wn();
+	var s = o(L()), c = fn(), l = o(on()), u = o(R()), d = o(I()), f = o(F()), p = N(), m = H(), h = M(), g = o(kn()), _ = o(jn()), v = In();
 	e.MathtoolsMethods = {
 		MtMatrix: function(t, n, r, i) {
 			var a = t.GetBrackets(`\\begin{${n.getName()}}`, "c");
@@ -16723,12 +16854,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		AmsEqnArray: c.AmsMethods.AmsEqnArray,
 		MacroWithTemplate: _.default.MacroWithTemplate
 	};
-})), En = /* @__PURE__ */ e(((e, t, n) => {
+})), Rn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var i = r(Jt()), a = V(), o = H(), s = Tn();
+	var i = r(sn()), a = B(), o = V(), s = Ln();
 	new a.CommandMap("mathtools-macros", {
 		shoveleft: ["HandleShove", o.TexConstant.Align.LEFT],
 		shoveright: ["HandleShove", o.TexConstant.Align.RIGHT],
@@ -17146,7 +17277,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		"\\lparen": "(",
 		"\\rparen": ")"
 	}), new a.CommandMap("mathtools-characters", { ":": ["CenterColon", !0] }, s.MathtoolsMethods);
-})), Dn = /* @__PURE__ */ e(((e, t, n) => {
+})), zn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -17193,7 +17324,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MathtoolsTagFormat = void 0;
-	var s = o(L()), c = Wt(), l = 0;
+	var s = o(I()), c = tn(), l = 0;
 	function u(e, t) {
 		var n = t.parseOptions.options.tags;
 		n !== "base" && e.tags.hasOwnProperty(n) && c.TagsFactory.add(n, e.tags[n]);
@@ -17233,7 +17364,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		c.TagsFactory.add(u, o), t.parseOptions.options.tags = u;
 	}
 	e.MathtoolsTagFormat = u;
-})), On = /* @__PURE__ */ e(((e, t, n) => {
+})), Bn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -17254,7 +17385,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MultlinedItem = void 0;
-	var a = Qt(), o = i(I()), s = H();
+	var a = dn(), o = i(F()), s = V();
 	e.MultlinedItem = function(e) {
 		r(t, e);
 		function t() {
@@ -17281,7 +17412,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			e.prototype.EndTable.call(this);
 		}, t;
 	}(a.MultlineItem);
-})), kn = /* @__PURE__ */ e(((e, t, n) => {
+})), Vn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -17296,9 +17427,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	}, a;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.MathtoolsConfiguration = e.fixPrescripts = e.PAIREDDELIMS = void 0;
-	var o = B(), s = V(), c = i(I()), l = N();
-	En();
-	var u = wn(), d = Dn(), f = On();
+	var o = z(), s = B(), c = i(F()), l = M();
+	Rn();
+	var u = In(), d = zn(), f = Bn();
 	e.PAIREDDELIMS = "mathtools-paired-delims";
 	function p(t) {
 		new s.CommandMap(e.PAIREDDELIMS, {}, {}), t.append(o.Configuration.local({
@@ -17404,7 +17535,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			tagforms: (0, l.expandable)({})
 		} }
 	});
-})), An = /* @__PURE__ */ e(((e, t, n) => {
+})), Hn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -17454,7 +17585,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TextParser = void 0;
-	var c = s(z()), l = s(L()), u = s(R()), d = P(), f = s(I()), p = qt();
+	var c = s(R()), l = s(I()), u = s(L()), d = N(), f = s(F()), p = an();
 	e.TextParser = function(e) {
 		r(t, e);
 		function t(t, n, r, i) {
@@ -17540,12 +17671,12 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			], a(n), !1)))();
 		}, t;
 	}(c.default);
-})), jn = /* @__PURE__ */ e(((e, t, n) => {
+})), Un = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TextMacrosMethods = void 0;
-	var i = r(z()), a = De(), o = r(W());
+	var i = r(R()), a = Re(), o = r(on());
 	e.TextMacrosMethods = {
 		Comment: function(e, t) {
 			for (; e.i < e.string.length && e.string.charAt(e.i) !== "\n";) e.i++;
@@ -17631,9 +17762,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		Rule: o.default.Rule,
 		HandleRef: o.default.HandleRef
 	};
-})), Mn = /* @__PURE__ */ e(((e) => {
+})), Wn = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 });
-	var t = V(), n = H(), r = jn(), i = U();
+	var t = B(), n = V(), r = Un(), i = H();
 	new t.MacroMap("text-special", {
 		$: "Math",
 		"%": "Comment",
@@ -17769,13 +17900,13 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		ref: ["HandleRef", !1],
 		eqref: ["HandleRef", !0]
 	}, r.TextMacrosMethods);
-})), Nn = /* @__PURE__ */ e(((e, t, n) => {
+})), Gn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__importDefault || function(e) {
 		return e && e.__esModule ? e : { default: e };
 	}, i;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TextMacrosConfiguration = e.TextBaseConfiguration = void 0;
-	var a = B(), o = r(Ut()), s = Wt(), c = qt(), l = An(), u = jn();
-	Mn(), e.TextBaseConfiguration = a.Configuration.create("text-base", {
+	var a = z(), o = r(en()), s = tn(), c = an(), l = Hn(), u = Un();
+	Wn(), e.TextBaseConfiguration = a.Configuration.create("text-base", {
 		parser: "text",
 		handler: {
 			character: ["command", "text-special"],
@@ -17813,9 +17944,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}],
 		options: { textmacros: { packages: ["text-base"] } }
 	});
-})), Pn = /* @__PURE__ */ e(((e) => {
+})), Kn = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.UpgreekConfiguration = void 0;
-	var t = B(), n = V(), r = H();
+	var t = z(), n = B(), r = V();
 	function i(e, t) {
 		var n = t.attributes || {};
 		n.mathvariant = r.TexConstant.Variant.NORMAL;
@@ -17865,7 +17996,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		Uppsi: "Ψ",
 		Upomega: "Ω"
 	}), e.UpgreekConfiguration = t.Configuration.create("upgreek", { handler: { macro: ["upgreek"] } });
-})), Fn = /* @__PURE__ */ e(((e, t, n) => {
+})), qn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__values || function(e) {
 		var t = typeof Symbol == "function" && Symbol.iterator, n = t && e[t], r = 0;
 		if (n) return n.call(e);
@@ -17959,7 +18090,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return a.join("\n");
 		}, e;
 	}();
-})), In = /* @__PURE__ */ e(((e, t, n) => {
+})), Jn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -18009,7 +18140,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonOutputJax = void 0;
-	var s = Be(), c = Ue(), l = N(), u = U(), d = Ie(), f = Fn();
+	var s = Ze(), c = et(), l = M(), u = H(), d = qe(), f = qn();
 	e.CommonOutputJax = function(e) {
 		r(t, e);
 		function t(t, n, r) {
@@ -18301,7 +18432,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			cssStyles: null
 		}), t.commonStyles = {}, t;
 	}(s.AbstractOutputJax);
-})), Ln = /* @__PURE__ */ e(((e, t, n) => {
+})), Yn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -18347,8 +18478,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			var t = [...arguments].slice(1);
 			return this.create.apply(this, a([e.kind, e], i(t), !1));
 		}, t;
-	}(We().AbstractFactory);
-})), Rn = /* @__PURE__ */ e(((e, t, n) => {
+	}(tt().AbstractFactory);
+})), Xn = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -18379,10 +18510,10 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			enumerable: !1,
 			configurable: !0
 		}), t.defaultNodes = {}, t;
-	}(Ln().AbstractWrapperFactory);
-})), zn = /* @__PURE__ */ e(((e) => {
+	}(Yn().AbstractWrapperFactory);
+})), Zn = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.BBox = void 0;
-	var t = U();
+	var t = H();
 	e.BBox = function() {
 		function e(e) {
 			e === void 0 && (e = {
@@ -18433,7 +18564,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			]
 		], e;
 	}();
-})), Bn = /* @__PURE__ */ e(((e) => {
+})), Qn = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.AbstractWrapper = void 0, e.AbstractWrapper = function() {
 		function e(e, t) {
 			this.factory = e, this.node = t;
@@ -18448,7 +18579,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.factory.wrap(e);
 		}, e;
 	}();
-})), Vn = /* @__PURE__ */ e(((e, t, n) => {
+})), $n = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__assign || function() {
 		return r = Object.assign || function(e) {
 			for (var t, n = 1, r = arguments.length; n < r; n++) for (var i in t = arguments[n], t) Object.prototype.hasOwnProperty.call(t, i) && (e[i] = t[i]);
@@ -18485,7 +18616,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.FontData = e.NOSTRETCH = e.H = e.V = void 0;
-	var s = N();
+	var s = M();
 	e.V = 1, e.H = 2, e.NOSTRETCH = { dir: 0 }, e.FontData = function() {
 		function e(e) {
 			var t, n, c, l;
@@ -18947,7 +19078,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			extra_ic: .033
 		}, e.defaultDelimiters = {}, e.defaultChars = {}, e.defaultSizeVariants = [], e.defaultStretchVariants = [], e;
 	}();
-})), Hn = /* @__PURE__ */ e(((e, t, n) => {
+})), er = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -19018,7 +19149,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonWrapper = void 0;
-	var u = Bn(), d = P(), f = F(), p = o(U()), m = Ie(), h = zn(), g = Vn(), _ = 2 / 18;
+	var u = Qn(), d = N(), f = P(), p = o(H()), m = qe(), h = Zn(), g = $n(), _ = 2 / 18;
 	function v(e, t) {
 		return e ? t < _ ? 0 : _ : t;
 	}
@@ -19316,7 +19447,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t;
 	}(u.AbstractWrapper);
-})), G = /* @__PURE__ */ e(((e, t, n) => {
+})), U = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -19361,7 +19492,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGWrapper = void 0;
-	var o = zn(), s = Hn(), c = Ki();
+	var o = Zn(), s = er(), c = ia();
 	e.SVGWrapper = function(e) {
 		r(t, e);
 		function t() {
@@ -19515,8 +19646,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 					]), re = ne.next(); !re.done; re = ne.next()) {
 						var m = re.value;
 						if (s[m]) {
-							var j = ee[m];
-							c[m] === "dashed" || c[m] === "dotted" ? this.addBorderBroken(j, l[m], c[m], s[m], m) : this.addBorderSolid(j, l[m], te);
+							var ie = ee[m];
+							c[m] === "dashed" || c[m] === "dotted" ? this.addBorderBroken(ie, l[m], c[m], s[m], m) : this.addBorderSolid(ie, l[m], te);
 						}
 					}
 				} catch (e) {
@@ -19690,7 +19821,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return t === void 0 && (t = 1), this.jax.fixed(e * 1e3, t);
 		}, t.kind = "unknown", t.borderFuzz = .005, t;
 	}(s.CommonWrapper);
-})), Un = /* @__PURE__ */ e(((e, t, n) => {
+})), tr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -19721,7 +19852,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMathMixin = i;
-})), Wn = /* @__PURE__ */ e(((e, t, n) => {
+})), nr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -19766,7 +19897,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmath = void 0;
-	var o = G(), s = Un(), c = Je(), l = zn();
+	var o = U(), s = tr(), c = at(), l = Zn();
 	e.SVGmath = function(e) {
 		r(t, e);
 		function t() {
@@ -19819,7 +19950,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			"mjx-container[jax=\"SVG\"][justify=\"right\"]": { "text-align": "right" }
 		}, t;
 	}((0, s.CommonMathMixin)(o.SVGWrapper));
-})), Gn = /* @__PURE__ */ e(((e, t, n) => {
+})), rr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -19867,7 +19998,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonInferredMrowMixin = e.CommonMrowMixin = void 0;
-	var s = zn();
+	var s = Zn();
 	function c(e) {
 		return function(e) {
 			r(t, e);
@@ -19963,7 +20094,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonInferredMrowMixin = l;
-})), Kn = /* @__PURE__ */ e(((e, t, n) => {
+})), ir = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -19982,7 +20113,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGinferredMrow = e.SVGmrow = void 0;
-	var i = G(), a = Gn(), o = Gn(), s = nt(), c = function(e) {
+	var i = U(), a = rr(), o = rr(), s = pt(), c = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -19999,7 +20130,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.kind = s.MmlInferredMrow.prototype.kind, t;
 	}((0, o.CommonInferredMrowMixin)(c));
-})), qn = /* @__PURE__ */ e(((e, t, n) => {
+})), ar = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20030,7 +20161,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMiMixin = i;
-})), Jn = /* @__PURE__ */ e(((e, t, n) => {
+})), or = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20049,7 +20180,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmi = void 0;
-	var i = G(), a = qn(), o = Ye();
+	var i = U(), a = ar(), o = ot();
 	e.SVGmi = function(e) {
 		r(t, e);
 		function t() {
@@ -20057,7 +20188,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.kind = o.MmlMi.prototype.kind, t;
 	}((0, a.CommonMiMixin)(i.SVGWrapper));
-})), Yn = /* @__PURE__ */ e(((e, t, n) => {
+})), sr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20110,7 +20241,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	}, c;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonMoMixin = e.DirectionVH = void 0;
-	var l = zn(), u = F(), d = Vn();
+	var l = Zn(), u = P(), d = $n();
 	e.DirectionVH = (c = {}, c[1] = "v", c[2] = "h", c);
 	function f(e) {
 		return function(e) {
@@ -20209,7 +20340,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMoMixin = f;
-})), Xn = /* @__PURE__ */ e(((e, t, n) => {
+})), cr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20254,7 +20385,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmo = void 0;
-	var o = G(), s = Yn(), c = Qe(), l = .1, u = .1;
+	var o = U(), s = sr(), c = lt(), l = .1, u = .1;
 	e.SVGmo = function(e) {
 		r(t, e);
 		function t() {
@@ -20390,7 +20521,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.addGlyph(e, t, (n - r) / 2, 0), [(n - r) / 2, (n + r) / 2];
 		}, t.kind = c.MmlMo.prototype.kind, t;
 	}((0, s.CommonMoMixin)(o.SVGWrapper));
-})), Zn = /* @__PURE__ */ e(((e, t, n) => {
+})), lr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20428,7 +20559,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMnMixin = i;
-})), Qn = /* @__PURE__ */ e(((e, t, n) => {
+})), ur = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20447,7 +20578,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmn = void 0;
-	var i = G(), a = Zn(), o = Xe();
+	var i = U(), a = lr(), o = st();
 	e.SVGmn = function(e) {
 		r(t, e);
 		function t() {
@@ -20455,7 +20586,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.kind = o.MmlMn.prototype.kind, t;
 	}((0, a.CommonMnMixin)(i.SVGWrapper));
-})), $n = /* @__PURE__ */ e(((e, t, n) => {
+})), dr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20507,7 +20638,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMsMixin = o;
-})), er = /* @__PURE__ */ e(((e, t, n) => {
+})), fr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20526,7 +20657,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGms = void 0;
-	var i = G(), a = $n(), o = tt();
+	var i = U(), a = dr(), o = ft();
 	e.SVGms = function(e) {
 		r(t, e);
 		function t() {
@@ -20534,7 +20665,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.kind = o.MmlMs.prototype.kind, t;
 	}((0, a.CommonMsMixin)(i.SVGWrapper));
-})), tr = /* @__PURE__ */ e(((e, t, n) => {
+})), pr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20591,7 +20722,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, t;
 	}
 	e.CommonMtextMixin = i;
-})), nr = /* @__PURE__ */ e(((e, t, n) => {
+})), mr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20610,7 +20741,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmtext = void 0;
-	var i = G(), a = tr(), o = $e();
+	var i = U(), a = pr(), o = ut();
 	e.SVGmtext = function(e) {
 		r(t, e);
 		function t() {
@@ -20618,7 +20749,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.kind = o.MmlMtext.prototype.kind, t;
 	}((0, a.CommonMtextMixin)(i.SVGWrapper));
-})), rr = /* @__PURE__ */ e(((e, t, n) => {
+})), hr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20637,7 +20768,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmerror = void 0;
-	var i = G(), a = st();
+	var i = U(), a = vt();
 	e.SVGmerror = function(e) {
 		r(t, e);
 		function t() {
@@ -20664,7 +20795,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t;
 	}(i.SVGWrapper);
-})), ir = /* @__PURE__ */ e(((e, t, n) => {
+})), gr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20697,7 +20828,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMspaceMixin = i;
-})), ar = /* @__PURE__ */ e(((e, t, n) => {
+})), _r = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20716,7 +20847,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmspace = void 0;
-	var i = G(), a = ir(), o = et();
+	var i = U(), a = gr(), o = dt();
 	e.SVGmspace = function(e) {
 		r(t, e);
 		function t() {
@@ -20724,7 +20855,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.kind = o.MmlMspace.prototype.kind, t;
 	}((0, a.CommonMspaceMixin)(i.SVGWrapper));
-})), or = /* @__PURE__ */ e(((e, t, n) => {
+})), vr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20796,7 +20927,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMpaddedMixin = a;
-})), sr = /* @__PURE__ */ e(((e, t, n) => {
+})), yr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20831,7 +20962,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmpadded = void 0;
-	var a = G(), o = or(), s = ct();
+	var a = U(), o = vr(), s = yt();
 	e.SVGmpadded = function(e) {
 		r(t, e);
 		function t() {
@@ -20842,7 +20973,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			(l || o) && (t = this.adaptor.append(t, this.svg("g")), this.place(l, o, t)), this.addChildren(t);
 		}, t.kind = s.MmlMpadded.prototype.kind, t;
 	}((0, o.CommonMpaddedMixin)(a.SVGWrapper));
-})), cr = /* @__PURE__ */ e(((e, t, n) => {
+})), br = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20861,7 +20992,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmphantom = void 0;
-	var i = G(), a = lt();
+	var i = U(), a = bt();
 	e.SVGmphantom = function(e) {
 		r(t, e);
 		function t() {
@@ -20871,7 +21002,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			this.standardSVGnode(e);
 		}, t.kind = a.MmlMphantom.prototype.kind, t;
 	}(i.SVGWrapper);
-})), lr = /* @__PURE__ */ e(((e, t, n) => {
+})), xr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -20979,7 +21110,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMfracMixin = o;
-})), ur = /* @__PURE__ */ e(((e, t, n) => {
+})), Sr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21014,7 +21145,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmfrac = void 0;
-	var a = G(), o = lr(), s = rt();
+	var a = U(), o = xr(), s = mt();
 	e.SVGmfrac = function(e) {
 		r(t, e);
 		function t() {
@@ -21044,7 +21175,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			r.toSVG(t), this.bevel.toSVG(t), a.toSVG(t), r.place(u.L * u.rscale, s), this.bevel.place(f - l / 2, 0), a.place(f + this.bevel.getOuterBBox().w + d.L * d.rscale - l, c);
 		}, t.kind = s.MmlMfrac.prototype.kind, t;
 	}((0, o.CommonMfracMixin)(a.SVGWrapper));
-})), dr = /* @__PURE__ */ e(((e, t, n) => {
+})), Cr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21082,7 +21213,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonMsqrtMixin = void 0;
-	var o = zn();
+	var o = Zn();
 	function s(e) {
 		return function(e) {
 			r(t, e);
@@ -21131,7 +21262,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMsqrtMixin = s;
-})), fr = /* @__PURE__ */ e(((e, t, n) => {
+})), wr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21150,7 +21281,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmsqrt = void 0;
-	var i = G(), a = dr(), o = it();
+	var i = U(), a = Cr(), o = ht();
 	e.SVGmsqrt = function(e) {
 		r(t, e);
 		function t() {
@@ -21167,7 +21298,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}));
 		}, t.prototype.addRoot = function(e, t, n, r) {}, t.kind = o.MmlMsqrt.prototype.kind, t;
 	}((0, a.CommonMsqrtMixin)(i.SVGWrapper));
-})), pr = /* @__PURE__ */ e(((e, t, n) => {
+})), Tr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21221,7 +21352,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMrootMixin = i;
-})), mr = /* @__PURE__ */ e(((e, t, n) => {
+})), Er = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21256,7 +21387,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmroot = void 0;
-	var a = fr(), o = pr(), s = at();
+	var a = wr(), o = Tr(), s = gt();
 	e.SVGmroot = function(e) {
 		r(t, e);
 		function t() {
@@ -21268,7 +21399,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			t.place(c * l.rscale, s), this.dx = o;
 		}, t.kind = s.MmlMroot.prototype.kind, t;
 	}((0, o.CommonMrootMixin)(a.SVGmsqrt));
-})), hr = /* @__PURE__ */ e(((e, t, n) => {
+})), Dr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21356,7 +21487,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMfencedMixin = s;
-})), gr = /* @__PURE__ */ e(((e, t, n) => {
+})), Or = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21385,7 +21516,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmfenced = void 0;
-	var a = G(), o = hr(), s = ut();
+	var a = U(), o = Dr(), s = xt();
 	e.SVGmfenced = function(e) {
 		r(t, e);
 		function t() {
@@ -21412,7 +21543,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t.kind = s.MmlMfenced.prototype.kind, t;
 	}((0, o.CommonMfencedMixin)(a.SVGWrapper));
-})), _r = /* @__PURE__ */ e(((e, t, n) => {
+})), kr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21460,7 +21591,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonScriptbaseMixin = void 0;
-	var s = P();
+	var s = N();
 	function c(e) {
 		var t = function(e) {
 			r(t, e);
@@ -21665,7 +21796,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return t.useIC = !0, t;
 	}
 	e.CommonScriptbaseMixin = c;
-})), vr = /* @__PURE__ */ e(((e, t, n) => {
+})), Ar = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21700,7 +21831,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGscriptbase = void 0;
-	var a = G();
+	var a = U();
 	e.SVGscriptbase = function(e) {
 		r(t, e);
 		function t() {
@@ -21710,8 +21841,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			var t = this.standardSVGnode(e), n = this.getBaseWidth(), r = i(this.getOffset(), 2), a = r[0], o = r[1];
 			this.baseChild.toSVG(t), this.scriptChild.toSVG(t), this.scriptChild.place(n + a, o);
 		}, t.kind = "scriptbase", t;
-	}((0, _r().CommonScriptbaseMixin)(a.SVGWrapper));
-})), yr = /* @__PURE__ */ e(((e, t, n) => {
+	}((0, kr().CommonScriptbaseMixin)(a.SVGWrapper));
+})), jr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21828,7 +21959,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return t.useIC = !1, t;
 	}
 	e.CommonMsubsupMixin = s;
-})), br = /* @__PURE__ */ e(((e, t, n) => {
+})), Mr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -21863,7 +21994,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmsubsup = e.SVGmsup = e.SVGmsub = void 0;
-	var a = vr(), o = yr(), s = yr(), c = yr(), l = pt();
+	var a = Ar(), o = jr(), s = jr(), c = jr(), l = wt();
 	e.SVGmsub = function(e) {
 		r(t, e);
 		function t() {
@@ -21890,7 +22021,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			r.toSVG(t), a.toSVG(t), o.toSVG(t), o.place(s, d), a.place(s + c, u);
 		}, t.kind = l.MmlMsubsup.prototype.kind, t;
 	}((0, c.CommonMsubsupMixin)(a.SVGscriptbase));
-})), xr = /* @__PURE__ */ e(((e, t, n) => {
+})), Nr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -22032,7 +22163,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMunderoverMixin = c;
-})), Sr = /* @__PURE__ */ e(((e, t, n) => {
+})), Pr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -22067,7 +22198,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmunderover = e.SVGmover = e.SVGmunder = void 0;
-	var a = br(), o = xr(), s = xr(), c = xr(), l = mt();
+	var a = Mr(), o = Nr(), s = Nr(), c = Nr(), l = Tt();
 	e.SVGmunder = function(e) {
 		r(t, e);
 		function t() {
@@ -22127,7 +22258,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t.kind = l.MmlMunderover.prototype.kind, t;
 	}((0, c.CommonMunderoverMixin)(a.SVGmsubsup));
-})), Cr = /* @__PURE__ */ e(((e, t, n) => {
+})), Fr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -22175,7 +22306,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonMmultiscriptsMixin = e.ScriptNames = e.NextScript = void 0;
-	var s = zn();
+	var s = Zn();
 	e.NextScript = {
 		base: "subList",
 		subList: "supList",
@@ -22273,7 +22404,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(t);
 	}
 	e.CommonMmultiscriptsMixin = c;
-})), wr = /* @__PURE__ */ e(((e, t, n) => {
+})), Ir = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -22308,7 +22439,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmmultiscripts = e.AlignX = void 0;
-	var a = br(), o = Cr(), s = ht(), c = F();
+	var a = Mr(), o = Fr(), s = Et(), c = P();
 	function l(e) {
 		return {
 			left: function(e, t) {
@@ -22344,7 +22475,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return e + p;
 		}, t.kind = s.MmlMmultiscripts.prototype.kind, t;
 	}((0, o.CommonMmultiscriptsMixin)(a.SVGmsubsup));
-})), Tr = /* @__PURE__ */ e(((e) => {
+})), Lr = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.max = e.sum = void 0;
 	function t(e) {
 		return e.reduce(function(e, t) {
@@ -22358,7 +22489,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}, 0);
 	}
 	e.max = n;
-})), Er = /* @__PURE__ */ e(((e, t, n) => {
+})), Rr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -22406,7 +22537,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonMtableMixin = void 0;
-	var s = zn(), c = F(), l = Tr();
+	var s = Zn(), c = P(), l = Lr();
 	function u(e) {
 		return function(e) {
 			r(t, e);
@@ -22723,7 +22854,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMtableMixin = u;
-})), Dr = /* @__PURE__ */ e(((e, t, n) => {
+})), zr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -22761,7 +22892,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmtable = void 0;
-	var o = G(), s = Er(), c = gt(), l = "mjx-";
+	var o = U(), s = Rr(), c = Dt(), l = "mjx-";
 	e.SVGmtable = function(e) {
 		r(t, e);
 		function t(t, n, r) {
@@ -22907,7 +23038,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			"g[data-mml-node=\"mtable\"] > g > svg": { overflow: "visible" }
 		}, t;
 	}((0, s.CommonMtableMixin)(o.SVGWrapper));
-})), Or = /* @__PURE__ */ e(((e, t, n) => {
+})), Br = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -23066,7 +23197,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMlabeledtrMixin = o;
-})), kr = /* @__PURE__ */ e(((e, t, n) => {
+})), Vr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -23104,7 +23235,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmlabeledtr = e.SVGmtr = void 0;
-	var o = G(), s = Or(), c = Or(), l = _t(), u = function(e) {
+	var o = U(), s = Br(), c = Br(), l = Ot(), u = function(e) {
 		r(t, e);
 		function t() {
 			return e !== null && e.apply(this, arguments) || this;
@@ -23147,7 +23278,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			n && n.toSVG(this.parent.labels);
 		}, t.kind = l.MmlMlabeledtr.prototype.kind, t;
 	}((0, c.CommonMlabeledtrMixin)(u));
-})), Ar = /* @__PURE__ */ e(((e, t, n) => {
+})), Hr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -23189,7 +23320,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMtdMixin = i;
-})), jr = /* @__PURE__ */ e(((e, t, n) => {
+})), Ur = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -23208,7 +23339,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmtd = void 0;
-	var i = G(), a = Ar(), o = vt();
+	var i = U(), a = Hr(), o = kt();
 	e.SVGmtd = function(e) {
 		r(t, e);
 		function t() {
@@ -23222,7 +23353,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			a && i.kind(a) === "rect" && i.getAttribute(a, "data-bgcolor") && (i.setAttribute(a, "x", this.fixed(e)), i.setAttribute(a, "y", this.fixed(t)), i.setAttribute(a, "width", this.fixed(n)), i.setAttribute(a, "height", this.fixed(r)));
 		}, t.kind = o.MmlMtd.prototype.kind, t;
 	}((0, a.CommonMtdMixin)(i.SVGWrapper));
-})), Mr = /* @__PURE__ */ e(((e, t, n) => {
+})), Wr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -23260,7 +23391,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e.concat(a || Array.prototype.slice.call(t));
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonMactionMixin = e.TooltipData = void 0;
-	var o = F();
+	var o = P();
 	e.TooltipData = {
 		dx: ".2em",
 		dy: ".1em",
@@ -23295,7 +23426,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(t);
 	}
 	e.CommonMactionMixin = s;
-})), Nr = /* @__PURE__ */ e(((e, t, n) => {
+})), Gr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -23314,7 +23445,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmaction = void 0;
-	var i = G(), a = Mr(), o = Mr(), s = ft();
+	var i = U(), a = Wr(), o = Wr(), s = Ct();
 	e.SVGmaction = function(e) {
 		r(t, e);
 		function t() {
@@ -23417,7 +23548,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}, { status: null }]]
 		]), t;
 	}((0, a.CommonMactionMixin)(i.SVGWrapper));
-})), Pr = /* @__PURE__ */ e(((e, t, n) => {
+})), Kr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__read || function(e, t) {
 		var n = typeof Symbol == "function" && e[Symbol.iterator];
 		if (!n) return e;
@@ -23700,7 +23831,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}];
 		};
 	};
-})), Fr = /* @__PURE__ */ e(((e, t, n) => {
+})), qr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -23771,7 +23902,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonMencloseMixin = void 0;
-	var u = o(Pr()), d = F();
+	var u = o(Kr()), d = P();
 	function f(e) {
 		return function(e) {
 			r(t, e);
@@ -23958,7 +24089,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMencloseMixin = f;
-})), Ir = /* @__PURE__ */ e(((e, t, n) => {
+})), Jr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__createBinding || (Object.create ? (function(e, t, n, r) {
 		r === void 0 && (r = n);
 		var i = Object.getOwnPropertyDescriptor(t, n);
@@ -23986,8 +24117,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		for (var n in e) n !== "default" && !Object.prototype.hasOwnProperty.call(t, n) && r(t, e, n);
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.Arrow = e.DiagonalArrow = e.DiagonalStrike = e.Border2 = e.Border = e.RenderLine = e.lineOffset = e.lineData = e.computeLineData = void 0;
-	var s = a(Pr());
-	o(Pr(), e), e.computeLineData = {
+	var s = a(Kr());
+	o(Kr(), e), e.computeLineData = {
 		top: function(e, t, n, r) {
 			return [
 				0,
@@ -24090,7 +24221,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			e.adaptor.append(e.element, t);
 		})(e);
 	};
-})), Lr = /* @__PURE__ */ e(((e, t, n) => {
+})), Yr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24158,7 +24289,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmenclose = void 0;
-	var l = G(), u = Fr(), d = o(Ir()), f = dt();
+	var l = U(), u = qr(), d = o(Jr()), f = St();
 	e.SVGmenclose = function(e) {
 		r(t, e);
 		function t() {
@@ -24363,7 +24494,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}]
 		]), t;
 	}((0, u.CommonMencloseMixin)(l.SVGWrapper));
-})), Rr = /* @__PURE__ */ e(((e, t, n) => {
+})), Xr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24397,7 +24528,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonSemanticsMixin = i;
-})), zr = /* @__PURE__ */ e(((e, t, n) => {
+})), Zr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24416,7 +24547,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGxml = e.SVGannotationXML = e.SVGannotation = e.SVGsemantics = void 0;
-	var i = G(), a = Rr(), o = St(), s = P();
+	var i = U(), a = Xr(), o = Nt(), s = N();
 	e.SVGsemantics = function(e) {
 		r(t, e);
 		function t() {
@@ -24466,7 +24597,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			e.w = r, e.h = i, e.d = a;
 		}, t.prototype.getStyles = function() {}, t.prototype.getScale = function() {}, t.prototype.getVariant = function() {}, t.kind = s.XMLNode.prototype.kind, t.autoStyle = !1, t;
 	}(i.SVGWrapper);
-})), Br = /* @__PURE__ */ e(((e, t, n) => {
+})), Qr = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24524,7 +24655,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonMglyphMixin = o;
-})), Vr = /* @__PURE__ */ e(((e, t, n) => {
+})), $r = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24543,7 +24674,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGmglyph = void 0;
-	var i = G(), a = Br(), o = xt();
+	var i = U(), a = Qr(), o = Mt();
 	e.SVGmglyph = function(e) {
 		r(t, e);
 		function t() {
@@ -24565,7 +24696,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t.kind = o.MmlMglyph.prototype.kind, t;
 	}((0, a.CommonMglyphMixin)(i.SVGWrapper));
-})), Hr = /* @__PURE__ */ e(((e, t, n) => {
+})), ei = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24584,7 +24715,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.CommonTeXAtomMixin = void 0;
-	var i = P();
+	var i = N();
 	function a(e) {
 		return function(e) {
 			r(t, e);
@@ -24600,7 +24731,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonTeXAtomMixin = a;
-})), Ur = /* @__PURE__ */ e(((e, t, n) => {
+})), ti = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24619,7 +24750,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGTeXAtom = void 0;
-	var i = G(), a = Hr(), o = Ct(), s = P();
+	var i = U(), a = ei(), o = Pt(), s = N();
 	e.SVGTeXAtom = function(e) {
 		r(t, e);
 		function t() {
@@ -24632,7 +24763,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, t.kind = o.TeXAtom.prototype.kind, t;
 	}((0, a.CommonTeXAtomMixin)(i.SVGWrapper));
-})), Wr = /* @__PURE__ */ e(((e, t, n) => {
+})), ni = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24720,7 +24851,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}(e);
 	}
 	e.CommonTextNodeMixin = o;
-})), Gr = /* @__PURE__ */ e(((e, t, n) => {
+})), ri = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24749,7 +24880,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGTextNode = void 0;
-	var a = P(), o = G();
+	var a = N(), o = U();
 	e.SVGTextNode = function(e) {
 		r(t, e);
 		function t() {
@@ -24780,13 +24911,13 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 				}
 			}
 		}, t.kind = a.TextNode.prototype.kind, t.styles = { "mjx-container[jax=\"SVG\"] path[data-c], mjx-container[jax=\"SVG\"] use[data-c]": { "stroke-width": 3 } }, t;
-	}((0, Wr().CommonTextNodeMixin)(o.SVGWrapper));
-})), Kr = /* @__PURE__ */ e(((e) => {
+	}((0, ni().CommonTextNodeMixin)(o.SVGWrapper));
+})), ii = /* @__PURE__ */ e(((e) => {
 	var t;
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGWrappers = void 0;
-	var n = G(), r = Wn(), i = Kn(), a = Jn(), o = Xn(), s = Qn(), c = er(), l = nr(), u = rr(), d = ar(), f = sr(), p = cr(), m = ur(), h = fr(), g = mr(), _ = gr(), v = br(), y = Sr(), b = wr(), x = Dr(), S = kr(), C = jr(), w = Nr(), T = Lr(), E = zr(), D = Vr(), O = Ur(), k = Gr();
+	var n = U(), r = nr(), i = ir(), a = or(), o = cr(), s = ur(), c = fr(), l = mr(), u = hr(), d = _r(), f = yr(), p = br(), m = Sr(), h = wr(), g = Er(), _ = Or(), v = Mr(), y = Pr(), b = Ir(), x = zr(), S = Vr(), C = Ur(), w = Gr(), T = Yr(), E = Zr(), D = $r(), O = ti(), k = ri();
 	e.SVGWrappers = (t = {}, t[r.SVGmath.kind] = r.SVGmath, t[i.SVGmrow.kind] = i.SVGmrow, t[i.SVGinferredMrow.kind] = i.SVGinferredMrow, t[a.SVGmi.kind] = a.SVGmi, t[o.SVGmo.kind] = o.SVGmo, t[s.SVGmn.kind] = s.SVGmn, t[c.SVGms.kind] = c.SVGms, t[l.SVGmtext.kind] = l.SVGmtext, t[u.SVGmerror.kind] = u.SVGmerror, t[d.SVGmspace.kind] = d.SVGmspace, t[f.SVGmpadded.kind] = f.SVGmpadded, t[p.SVGmphantom.kind] = p.SVGmphantom, t[m.SVGmfrac.kind] = m.SVGmfrac, t[h.SVGmsqrt.kind] = h.SVGmsqrt, t[g.SVGmroot.kind] = g.SVGmroot, t[_.SVGmfenced.kind] = _.SVGmfenced, t[v.SVGmsub.kind] = v.SVGmsub, t[v.SVGmsup.kind] = v.SVGmsup, t[v.SVGmsubsup.kind] = v.SVGmsubsup, t[y.SVGmunder.kind] = y.SVGmunder, t[y.SVGmover.kind] = y.SVGmover, t[y.SVGmunderover.kind] = y.SVGmunderover, t[b.SVGmmultiscripts.kind] = b.SVGmmultiscripts, t[x.SVGmtable.kind] = x.SVGmtable, t[S.SVGmtr.kind] = S.SVGmtr, t[S.SVGmlabeledtr.kind] = S.SVGmlabeledtr, t[C.SVGmtd.kind] = C.SVGmtd, t[w.SVGmaction.kind] = w.SVGmaction, t[T.SVGmenclose.kind] = T.SVGmenclose, t[E.SVGsemantics.kind] = E.SVGsemantics, t[E.SVGannotation.kind] = E.SVGannotation, t[E.SVGannotationXML.kind] = E.SVGannotationXML, t[E.SVGxml.kind] = E.SVGxml, t[D.SVGmglyph.kind] = D.SVGmglyph, t[O.SVGTeXAtom.kind] = O.SVGTeXAtom, t[k.SVGTextNode.kind] = k.SVGTextNode, t[n.SVGWrapper.kind] = n.SVGWrapper, t);
-})), qr = /* @__PURE__ */ e(((e, t, n) => {
+})), ai = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24805,7 +24936,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		};
 	})();
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVGWrapperFactory = void 0;
-	var i = Rn(), a = Kr();
+	var i = Xn(), a = ii();
 	e.SVGWrapperFactory = function(e) {
 		r(t, e);
 		function t() {
@@ -24814,7 +24945,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		}
 		return t.defaultNodes = a.SVGWrappers, t;
 	}(i.CommonWrapperFactory);
-})), K = /* @__PURE__ */ e(((e, t, n) => {
+})), W = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -24861,8 +24992,8 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.AddPaths = e.SVGFontData = void 0;
-	var c = Vn();
-	o(Vn(), e);
+	var c = $n();
+	o($n(), e);
 	var l = function(e) {
 		r(t, e);
 		function t() {
@@ -24906,7 +25037,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return e;
 	}
 	e.AddPaths = u;
-})), Jr = /* @__PURE__ */ e(((e, t, n) => {
+})), oi = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -25026,7 +25157,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		], t.defaultStretchVariants = ["-size4"], t;
 	}
 	e.CommonTeXFontMixin = s;
-})), Yr = /* @__PURE__ */ e(((e) => {
+})), si = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.boldItalic = void 0, e.boldItalic = {
 		47: [
 			.711,
@@ -25062,9 +25193,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.894
 		]
 	};
-})), Xr = /* @__PURE__ */ e(((e) => {
+})), ci = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.boldItalic = void 0;
-	var t = K(), n = Yr();
+	var t = W(), n = si();
 	e.boldItalic = (0, t.AddPaths)(n.boldItalic, {
 		47: "189 -210Q179 -210 170 -203T160 -179Q160 -171 162 -166Q164 -163 420 266T679 698Q686 711 704 711Q714 711 723 704T733 681Q733 672 730 667Q723 654 469 228T211 -201Q202 -210 189 -210",
 		305: "24 296Q24 305 34 328T63 380T115 430T187 452Q205 452 223 448T262 435T295 406T308 360Q308 345 287 290T240 170T207 87Q202 67 202 57Q202 42 215 42Q235 42 257 64Q288 92 302 140Q307 156 310 159T330 162H336H347Q367 162 367 148Q367 140 357 117T329 65T276 14T201 -8Q158 -8 121 15T83 84Q83 104 133 229T184 358Q189 376 189 388Q189 402 177 402Q156 402 134 380Q103 352 89 304Q84 288 81 285T61 282H55H44Q24 282 24 296",
@@ -25073,7 +25204,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8710: "65 0Q59 6 59 9T61 16Q64 20 334 357T608 698Q616 706 629 710Q630 710 634 710T644 710T656 711Q686 711 694 703Q698 699 700 693Q706 674 805 345T904 14Q904 7 894 1L479 0H65ZM630 342L567 551L232 134L462 133H693Q693 137 630 342",
 		10744: "189 -210Q179 -210 170 -203T160 -179Q160 -171 162 -166Q164 -163 420 266T679 698Q686 711 704 711Q714 711 723 704T733 681Q733 672 730 667Q723 654 469 228T211 -201Q202 -210 189 -210"
 	}, {});
-})), Zr = /* @__PURE__ */ e(((e) => {
+})), li = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.bold = void 0, e.bold = {
 		33: [
 			.705,
@@ -26357,9 +26488,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.447
 		]
 	};
-})), Qr = /* @__PURE__ */ e(((e) => {
+})), ui = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.bold = void 0;
-	var t = K(), n = Zr();
+	var t = W(), n = li();
 	e.bold = (0, t.AddPaths)(n.bold, {
 		33: "89 629Q89 663 116 684T171 705Q215 705 237 681T260 634Q260 619 233 434T204 244Q201 237 175 237Q150 237 146 244Q144 248 117 433T89 629ZM90 86Q90 125 116 148T177 171Q211 169 235 146T259 86Q259 48 235 25T175 1Q138 1 114 24T90 86",
 		34: "38 572T38 608T61 669T121 694Q167 694 196 657T225 559Q225 520 214 482T186 418T151 370T119 339T99 329T82 340T70 360Q70 365 74 369T92 385T122 414Q142 441 154 471T170 518L172 535L166 532Q160 530 148 527T122 523Q85 523 62 547ZM305 572T305 608T328 669T388 694Q434 694 463 657T492 559Q492 520 481 482T453 418T418 370T386 339T366 329T349 340T337 360Q337 365 341 369T359 385T389 414Q409 441 421 471T436 518L439 535L433 532Q427 530 415 527T389 523Q352 523 329 547",
@@ -26618,18 +26749,18 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8930: "⋢",
 		8931: "⋣"
 	});
-})), $r = /* @__PURE__ */ e(((e) => {
+})), di = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.doubleStruck = void 0, e.doubleStruck = {};
-})), ei = /* @__PURE__ */ e(((e) => {
+})), fi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.doubleStruck = void 0;
-	var t = $r();
+	var t = di();
 	Object.defineProperty(e, "doubleStruck", {
 		enumerable: !0,
 		get: function() {
 			return t.doubleStruck;
 		}
 	});
-})), ti = /* @__PURE__ */ e(((e) => {
+})), pi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.frakturBold = void 0, e.frakturBold = {
 		33: [
 			.689,
@@ -26828,9 +26959,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.727
 		]
 	};
-})), ni = /* @__PURE__ */ e(((e) => {
+})), mi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.frakturBold = void 0;
-	var t = K(), n = ti();
+	var t = W(), n = pi();
 	e.frakturBold = (0, t.AddPaths)(n.frakturBold, {
 		33: "121 621Q121 657 132 673T177 689Q223 689 223 644V635Q223 604 222 595Q221 590 210 490T187 292T175 190V186L166 185L156 184Q156 185 139 393T121 621ZM107 47Q107 70 127 87T174 104Q201 104 221 89T241 48Q241 24 222 6T174 -12Q147 -12 127 6T107 47",
 		34: "53 695Q74 695 90 679V622L65 433L52 432H39L27 516Q10 626 10 655Q10 680 26 688Q33 693 39 693Q49 695 53 695ZM151 668Q151 691 191 691Q217 691 224 685T231 661V652Q230 634 219 531L207 433L195 432Q183 432 183 433L168 541Q151 664 151 668",
@@ -26872,7 +27003,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		58120: "602 575Q505 508 505 489Q505 488 505 482T506 463T507 432Q507 314 456 237L449 226L434 216Q420 208 325 143L316 137Q453 82 488 82Q527 82 585 127L596 136Q597 136 599 126L602 115Q578 85 511 27T428 -31Q400 -31 308 10T170 51Q143 51 123 43T92 24T54 -15L34 6L41 14Q65 41 170 129L188 144L204 145Q254 147 293 164T350 208Q378 249 378 344Q378 422 362 478T320 563T268 605T213 618Q177 618 156 600T134 561Q134 539 162 508T217 446T245 394Q245 368 213 337T85 250L62 262Q73 269 86 279T116 308T133 338T108 378T57 439T32 499Q32 556 117 617T291 679Q350 679 393 658Q415 647 433 631T462 600T480 572T490 550T494 541T499 544T516 556T547 578T603 613T689 662L720 679L730 670Q742 659 756 649T785 629T810 615T836 601T855 590Q855 587 860 536T870 419T875 312Q875 114 800 -25Q794 -35 781 -47Q584 -220 398 -220Q322 -220 278 -190Q253 -173 239 -155L244 -150Q248 -145 255 -138T271 -120T290 -100T310 -80T328 -63T341 -51T349 -46Q350 -46 351 -46T354 -47Q357 -47 357 -52Q359 -68 364 -83T383 -118T424 -151T491 -166Q559 -166 613 -129Q629 -118 641 -108T674 -68T710 1T735 107T746 260Q746 433 727 507Q727 512 685 535T615 570L602 575",
 		58121: "351 571Q317 571 247 563T171 555Q153 555 133 563T107 584Q94 605 98 609Q101 615 138 658T190 717H207Q204 710 204 699Q204 673 231 666Q235 665 264 665Q296 665 345 667T426 669Q474 669 501 660T545 626Q553 612 553 594Q553 531 498 474T379 384Q371 379 371 378Q371 376 390 376H411H434Q520 376 602 318Q621 303 627 288T633 234Q633 59 540 -34Q465 -109 348 -130Q308 -137 235 -137Q159 -136 143 -129Q132 -125 132 -118V-53Q118 -24 90 -24Q69 -24 37 -39L27 -44L25 -42Q23 -39 21 -35T17 -30Q17 -28 40 -14T103 19T177 44Q183 45 205 45Q219 45 227 44T245 37T259 20T264 -12Q264 -33 262 -48T259 -80Q259 -93 260 -95Q271 -110 305 -110Q343 -110 383 -86T443 -33Q491 34 491 154Q491 223 467 249Q428 288 334 288H322Q288 288 237 276L222 273L206 286L262 367Q279 369 303 377T358 403T410 452T431 524Q431 531 431 533T427 545T416 558T392 566T351 571"
 	}, {});
-})), ri = /* @__PURE__ */ e(((e) => {
+})), hi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.fraktur = void 0, e.fraktur = {
 		33: [
 			.689,
@@ -27077,9 +27208,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			{ ic: .013 }
 		]
 	};
-})), ii = /* @__PURE__ */ e(((e) => {
+})), gi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.fraktur = void 0;
-	var t = K(), n = ri();
+	var t = W(), n = hi();
 	e.fraktur = (0, t.AddPaths)(n.fraktur, {
 		33: "102 582T102 620T112 673T152 689Q190 689 190 638Q190 605 167 373L148 187L133 184Q102 582 102 620ZM91 24T91 48T107 88T148 104Q171 104 187 87T204 48Q204 22 188 5T149 -12Q124 -12 108 6",
 		34: "33 436Q8 603 8 648Q8 663 9 671T19 687T43 695Q63 695 74 681Q76 678 76 650V623L66 532Q57 443 55 436V432H33V436ZM128 666Q128 691 162 691T196 668Q196 634 186 531Q176 441 176 432H166Q155 432 155 434L142 545Q135 603 130 647Q128 664 128 666",
@@ -27122,7 +27253,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		58118: "117 531Q117 533 137 544T178 566L198 577Q200 577 204 575T208 572V570Q208 568 208 566T207 560Q197 496 197 397V392H321L295 353H199V260Q199 157 200 145V122L269 68Q271 67 274 67Q282 67 310 83T342 100Q343 100 345 92T346 83L211 -21L172 12Q117 59 117 63Q117 65 117 87T119 150T120 238V353H75L29 354L65 391H118V460Q117 498 117 531",
 		58119: "337 91V78L324 71Q288 53 256 29T206 -8T180 -22Q174 -22 158 -9Q82 46 60 46H59L63 51Q67 56 73 68T85 96Q101 158 101 254Q101 300 95 330T83 370T66 394L53 388Q48 385 41 382T24 374Q22 376 20 378T16 381T13 383T10 385V386L119 475Q150 439 160 430L171 422V409Q173 377 173 300Q173 228 166 183T152 122T145 102Q207 81 242 58L337 104V111Q340 146 340 227Q340 320 339 351T338 408V423L422 469Q425 465 429 462L426 438Q413 354 413 251Q413 152 423 119Q426 110 435 96T452 82Q454 82 509 103Q514 98 514 89Q514 87 507 81T472 51T409 -7L395 -20Q393 -18 390 -17Q386 -14 382 -6Q380 -2 379 1Q369 24 361 40T348 62T341 73T338 84L337 91"
 	}, {});
-})), ai = /* @__PURE__ */ e(((e) => {
+})), _i = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.italic = void 0, e.italic = {
 		33: [
 			.716,
@@ -27467,9 +27598,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.778
 		]
 	};
-})), oi = /* @__PURE__ */ e(((e) => {
+})), vi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.italic = void 0;
-	var t = K(), n = ai();
+	var t = W(), n = _i();
 	e.italic = (0, t.AddPaths)(n.italic, {
 		33: "330 716Q351 716 365 703T380 670V659L304 433Q230 207 227 204Q225 198 205 198Q184 198 184 207T220 439T260 669Q270 694 297 708Q300 709 304 710T311 713T316 714Q324 716 330 716ZM107 51Q110 83 133 102T179 121Q207 121 219 105T231 72Q231 45 209 23T156 0Q138 0 123 11T107 51",
 		34: "214 620Q214 647 236 670T289 694Q312 694 326 677T341 633V624Q341 588 327 550T294 482T253 428T216 392T196 379Q191 379 184 388T176 401Q176 404 195 421T243 472T287 547Q299 576 299 582L295 580Q291 578 282 576T264 573Q241 573 228 585T214 620ZM411 620Q411 647 433 670T486 694Q509 694 523 677T538 633V624Q538 588 524 550T491 482T450 428T413 392T393 379Q388 379 381 388T373 401Q373 404 392 421T440 472T484 547Q496 576 496 582L492 580Q488 578 479 576T461 573Q438 573 425 585T411 620",
@@ -27532,7 +27663,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8710: "574 715L582 716Q589 716 595 716Q612 716 616 714Q621 712 621 709Q622 707 705 359T788 8Q786 5 785 3L781 0H416Q52 0 50 2T48 6Q48 9 305 358T567 711Q572 712 574 715ZM599 346L538 602L442 474Q347 345 252 217T157 87T409 86T661 88L654 120Q646 151 629 220T599 346",
 		10744: "166 -215T159 -215T147 -212T141 -204T139 -197Q139 -190 144 -183Q157 -157 378 274T602 707Q605 716 618 716Q625 716 630 712T636 703T638 696Q638 691 406 241T170 -212Q166 -215 159 -215"
 	}, {});
-})), si = /* @__PURE__ */ e(((e) => {
+})), yi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.largeop = void 0, e.largeop = {
 		40: [
 			1.15,
@@ -27791,9 +27922,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.611
 		]
 	};
-})), ci = /* @__PURE__ */ e(((e) => {
+})), bi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.largeop = void 0;
-	var t = K(), n = si();
+	var t = W(), n = yi();
 	e.largeop = (0, t.AddPaths)(n.largeop, {
 		40: "180 96T180 250T205 541T266 770T353 944T444 1069T527 1150H555Q561 1144 561 1141Q561 1137 545 1120T504 1072T447 995T386 878T330 721T288 513T272 251Q272 133 280 56Q293 -87 326 -209T399 -405T475 -531T536 -609T561 -640Q561 -643 555 -649H527Q483 -612 443 -568T353 -443T266 -270T205 -41",
 		41: "35 1138Q35 1150 51 1150H56H69Q113 1113 153 1069T243 944T330 771T391 541T416 250T391 -40T330 -270T243 -443T152 -568T69 -649H56Q43 -649 39 -647T35 -637Q65 -607 110 -548Q283 -316 316 56Q324 133 324 251Q324 368 316 445Q278 877 48 1123Q36 1137 35 1138",
@@ -27845,7 +27976,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		12296: "112 244V258L473 1130Q482 1150 498 1150Q511 1150 517 1142T523 1125V1118L344 685Q304 587 257 473T187 305L165 251L344 -184L523 -616V-623Q524 -634 517 -641T499 -649Q484 -649 473 -629L112 244",
 		12297: "112 -649Q103 -649 95 -642T87 -623V-616L266 -184L445 251Q445 252 356 466T178 898T86 1123Q85 1134 93 1142T110 1150Q126 1150 133 1137Q134 1136 317 695L498 258V244L317 -194Q134 -635 133 -636Q126 -649 112 -649"
 	}, { 10764: "∬∬" });
-})), li = /* @__PURE__ */ e(((e) => {
+})), xi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.monospace = void 0, e.monospace = {
 		32: [
 			0,
@@ -28238,9 +28369,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.525
 		]
 	};
-})), ui = /* @__PURE__ */ e(((e) => {
+})), Si = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.monospace = void 0;
-	var t = K(), n = li();
+	var t = W(), n = xi();
 	e.monospace = (0, t.AddPaths)(n.monospace, {
 		32: "",
 		33: "206 565Q206 590 222 606T265 622Q287 621 303 606T319 565T314 392L308 216Q299 194 273 194H262Q247 194 241 195T228 200T217 216L211 392Q206 539 206 565ZM206 56Q206 83 223 99T265 115Q288 113 304 99T320 58Q320 33 303 17T262 0Q237 0 222 17T206 56",
@@ -28322,7 +28453,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8244: "′′′",
 		8279: "′′′′"
 	});
-})), di = /* @__PURE__ */ e(((e) => {
+})), Ci = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.normal = void 0, e.normal = {
 		32: [
 			0,
@@ -35410,9 +35541,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.525
 		]
 	};
-})), fi = /* @__PURE__ */ e(((e) => {
+})), wi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.normal = void 0;
-	var t = K(), n = di();
+	var t = W(), n = Ci();
 	e.normal = (0, t.AddPaths)(n.normal, {
 		32: "",
 		33: "78 661Q78 682 96 699T138 716T180 700T199 661Q199 654 179 432T158 206Q156 198 139 198Q121 198 119 206Q118 209 98 431T78 661ZM79 61Q79 89 97 105T141 121Q164 119 181 104T198 61Q198 31 181 16T139 1Q114 1 97 16T79 61",
@@ -36714,7 +36845,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8931: "⋣",
 		10764: "∬∬"
 	});
-})), pi = /* @__PURE__ */ e(((e) => {
+})), Ti = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerifBoldItalic = void 0, e.sansSerifBoldItalic = {
 		305: [
 			.458,
@@ -36727,14 +36858,14 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.286
 		]
 	};
-})), mi = /* @__PURE__ */ e(((e) => {
+})), Ei = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerifBoldItalic = void 0;
-	var t = K(), n = pi();
+	var t = W(), n = Ti();
 	e.sansSerifBoldItalic = (0, t.AddPaths)(n.sansSerifBoldItalic, {
 		305: "54 431Q63 458 102 458H127H149Q192 458 199 433Q201 427 201 229T199 25Q190 0 149 0H125L81 1Q61 7 54 28V431",
 		567: "-38 -84Q-36 -84 -14 -95T33 -106H38Q70 -103 78 -86Q83 -78 83 -49T84 180Q84 427 86 433Q93 458 136 458H158H180Q201 458 209 456T225 443Q230 436 231 418Q232 397 232 313V183V124V40Q232 -55 228 -87T203 -147Q166 -205 78 -205Q31 -205 -20 -189T-71 -159Q-71 -156 -59 -123Q-50 -96 -47 -91T-38 -84"
 	}, {});
-})), hi = /* @__PURE__ */ e(((e) => {
+})), Di = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerifBold = void 0, e.sansSerifBold = {
 		33: [
 			.694,
@@ -36977,9 +37108,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.917
 		]
 	};
-})), gi = /* @__PURE__ */ e(((e) => {
+})), Oi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerifBold = void 0;
-	var t = K(), n = hi();
+	var t = W(), n = Di();
 	e.sansSerifBold = (0, t.AddPaths)(n.sansSerifBold, {
 		33: "111 669Q111 680 111 682T113 689T121 693T137 694H184H249Q255 686 256 681Q244 220 239 213Q236 208 229 208T183 207T137 207T127 213T118 431T111 669ZM110 71V95Q110 137 136 144Q140 146 183 146H200Q246 146 254 121Q256 115 256 73V51Q256 9 230 2Q225 0 181 0L138 1Q121 7 113 21L111 28L110 71",
 		34: "38 687Q42 693 45 693Q46 694 111 694H176Q179 690 183 687V556L144 501Q139 494 134 486T126 474T120 465T114 457T110 451T106 447T102 445T98 443T94 443T89 442H73H62Q37 442 37 453Q37 458 55 501T74 546Q74 548 59 548L44 549L38 555V687ZM275 687Q279 693 282 693Q283 694 348 694H413Q416 690 420 687V556L381 501Q376 494 371 486T363 474T357 465T351 457T347 451T343 447T339 445T335 443T331 443T326 442H310H299Q274 442 274 453Q274 458 292 501T311 546Q311 548 296 548L281 549L275 555V687",
@@ -37030,7 +37161,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8260: "103 -249Q81 -249 71 -235T61 -207Q61 -201 62 -198Q64 -192 235 265T409 727Q418 750 445 750Q464 750 476 737T488 707Q488 701 313 234Q143 -225 137 -232Q126 -249 103 -249",
 		8710: "381 692Q386 694 458 694Q516 694 527 693T549 687Q564 680 575 663Q576 658 715 349T856 27Q856 6 838 1H826Q815 1 795 1T747 1T686 1T616 0T539 0T458 0T378 0T300 0T230 0T169 1T122 1T90 1H78Q60 6 60 27Q62 38 201 349T341 663Q356 687 381 692ZM627 148Q626 149 581 250T492 453L447 554Q447 553 446 552Q444 546 326 278L268 148Q268 147 448 147Q627 147 627 148"
 	}, {});
-})), _i = /* @__PURE__ */ e(((e) => {
+})), ki = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerifItalic = void 0, e.sansSerifItalic = {
 		33: [
 			.694,
@@ -37506,9 +37637,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.833
 		]
 	};
-})), vi = /* @__PURE__ */ e(((e) => {
+})), Ai = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerifItalic = void 0;
-	var t = K(), n = _i();
+	var t = W(), n = ki();
 	e.sansSerifItalic = (0, t.AddPaths)(n.sansSerifItalic, {
 		33: "160 187L257 694H306Q355 694 355 693L238 186H199Q160 186 160 187ZM110 2Q111 3 120 49T131 96Q131 98 180 98T229 96L219 50Q209 3 208 2V0H110V2",
 		34: "171 647L180 694H229Q278 694 278 693L276 686Q275 680 273 668T268 644L258 597L182 471H157Q133 471 133 472L189 595Q189 596 174 596H160V598Q160 601 171 647ZM365 647L374 694H423Q472 694 472 693L470 686Q469 680 467 668T462 644L452 597L376 471H351Q327 471 327 472L383 595Q383 596 368 596H354V598Q354 601 365 647",
@@ -37593,7 +37724,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8260: "564 744L568 747Q573 750 579 750Q588 750 594 744T599 729Q597 721 321 241T41 -243Q37 -250 27 -250Q6 -250 6 -230Q6 -228 8 -222Q9 -219 285 261T564 744",
 		8710: "273 343L510 694H617Q790 2 790 0H416L42 1L273 343ZM539 576Q536 597 536 600Q536 602 535 605Q534 607 534 607Q527 580 222 130L201 98H651L648 110Q645 123 639 149T627 198Q554 489 539 576"
 	}, {});
-})), yi = /* @__PURE__ */ e(((e) => {
+})), ji = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerif = void 0, e.sansSerif = {
 		33: [
 			.694,
@@ -37956,9 +38087,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.833
 		]
 	};
-})), bi = /* @__PURE__ */ e(((e) => {
+})), Mi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.sansSerif = void 0;
-	var t = K(), n = yi();
+	var t = W(), n = ji();
 	e.sansSerif = (0, t.AddPaths)(n.sansSerif, {
 		33: "120 187Q120 225 115 440T110 693Q110 694 159 694T208 693Q208 655 203 440T198 187Q198 186 159 186T120 187ZM110 0V98H208V0H110",
 		34: "33 596V694H131V597L82 471H32L47 532Q62 593 63 594Q63 596 48 596H33ZM227 596V694H325V597L276 471H226L241 532Q256 593 257 594Q257 596 242 596H227",
@@ -38033,29 +38164,29 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		8260: "423 750Q432 750 438 744T444 730Q444 725 271 248T92 -240Q85 -250 75 -250Q68 -250 62 -245T56 -231Q56 -221 230 257T407 740Q411 750 423 750",
 		8710: "203 348L362 694H470L629 348Q789 2 790 1Q790 0 416 0T42 1Q43 2 203 348ZM630 98Q630 100 584 198T481 422T407 603L405 610L403 600Q388 544 191 122L180 99L405 98H630"
 	}, {});
-})), xi = /* @__PURE__ */ e(((e) => {
+})), Ni = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.scriptBold = void 0, e.scriptBold = {};
-})), Si = /* @__PURE__ */ e(((e) => {
+})), Pi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.scriptBold = void 0;
-	var t = xi();
+	var t = Ni();
 	Object.defineProperty(e, "scriptBold", {
 		enumerable: !0,
 		get: function() {
 			return t.scriptBold;
 		}
 	});
-})), Ci = /* @__PURE__ */ e(((e) => {
+})), Fi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.script = void 0, e.script = {};
-})), wi = /* @__PURE__ */ e(((e) => {
+})), Ii = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.script = void 0;
-	var t = Ci();
+	var t = Fi();
 	Object.defineProperty(e, "script", {
 		enumerable: !0,
 		get: function() {
 			return t.script;
 		}
 	});
-})), Ti = /* @__PURE__ */ e(((e) => {
+})), Li = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.smallop = void 0, e.smallop = {
 		40: [
 			.85,
@@ -38314,9 +38445,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.472
 		]
 	};
-})), Ei = /* @__PURE__ */ e(((e) => {
+})), Ri = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.smallop = void 0;
-	var t = K(), n = Ti();
+	var t = W(), n = Li();
 	e.smallop = (0, t.AddPaths)(n.smallop, {
 		40: "152 251Q152 646 388 850H416Q422 844 422 841Q422 837 403 816T357 753T302 649T255 482T236 250Q236 124 255 19T301 -147T356 -251T403 -315T422 -340Q422 -343 416 -349H388Q359 -325 332 -296T271 -213T212 -97T170 56T152 251",
 		41: "305 251Q305 -145 69 -349H56Q43 -349 39 -347T35 -338Q37 -333 60 -307T108 -239T160 -136T204 27T221 250T204 473T160 636T108 740T60 807T35 839Q35 850 50 850H56H69Q197 743 256 566Q305 425 305 251",
@@ -38368,7 +38499,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		12296: "373 850Q392 850 394 832Q394 825 267 538L139 250L267 -38Q394 -325 394 -332Q392 -350 375 -350Q361 -350 356 -338Q354 -331 289 -186T161 103T97 250T160 397T289 685T356 838Q362 850 373 850",
 		12297: "77 832Q77 837 82 843T98 850Q110 849 115 838Q117 831 182 686T310 397T374 250T311 103T182 -185T115 -338Q110 -350 96 -350Q79 -350 77 -332Q77 -325 204 -38L332 250L204 538Q77 825 77 832"
 	}, { 10764: "∬∬" });
-})), Di = /* @__PURE__ */ e(((e) => {
+})), zi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texCalligraphicBold = void 0, e.texCalligraphicBold = {
 		65: [
 			.751,
@@ -38584,9 +38715,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			{ sk: .0958 }
 		]
 	};
-})), Oi = /* @__PURE__ */ e(((e) => {
+})), Bi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texCalligraphicBold = void 0;
-	var t = K(), n = Di();
+	var t = W(), n = zi();
 	e.texCalligraphicBold = (0, t.AddPaths)(n.texCalligraphicBold, {
 		65: "761 751Q784 751 784 728V711Q784 570 795 417T820 191Q844 76 865 76Q868 76 902 93T962 112H973Q989 104 989 94Q989 92 987 86Q978 47 846 -11Q812 -25 779 -26Q722 -26 708 9Q688 47 669 161H524L379 162L359 136Q286 43 234 -3T142 -49T71 -19T39 55Q39 92 60 131T103 174Q113 174 117 167T124 149T136 128T166 110Q183 105 190 105Q230 105 341 246Q401 322 453 397T531 514T582 601T611 651H640V663Q640 692 676 718T745 750Q747 750 752 750T761 751ZM658 266Q653 312 649 377T644 489T641 541V556L557 415Q500 325 448 253Q467 261 524 261H568H658V266",
 		66: "441 83Q571 83 571 195Q571 246 538 279T466 322T386 333Q378 333 357 330T329 327Q307 327 307 345Q307 354 313 365T347 396T419 430Q546 472 581 498Q594 508 594 535Q594 574 567 589T508 604Q469 604 442 583Q390 546 342 457T265 256Q237 148 186 60Q167 29 144 13Q105 -15 68 -17H65Q40 -17 40 1Q40 7 53 29T87 100T124 210Q162 373 190 575Q188 575 174 567T138 550T98 542Q75 542 75 560Q75 588 123 618Q135 625 203 659T281 696Q299 703 316 703Q339 703 339 685Q339 656 328 583L333 588Q338 592 346 599T367 615T394 634T428 654T467 674T511 690T559 701T611 705Q651 704 681 689Q739 659 739 598Q739 507 595 427L584 421Q585 420 595 416T610 410T626 402T644 392T660 380T677 365T691 347T703 325T710 299T715 268Q717 193 665 130Q622 73 531 28T348 -17Q275 -17 225 10Q206 19 200 24T193 36Q193 57 231 86T311 119H322Q386 83 441 83",
@@ -38617,7 +38748,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		305: "24 296Q24 305 34 328T63 380T115 430T187 452Q205 452 223 448T262 435T295 406T308 360Q308 345 287 290T240 170T207 87Q202 67 202 57Q202 42 215 42Q235 42 257 64Q288 92 302 140Q307 156 310 159T330 162H336H347Q367 162 367 148Q367 140 357 117T329 65T276 14T201 -8Q158 -8 121 15T83 84Q83 104 133 229T184 358Q189 376 189 388Q189 402 177 402Q156 402 134 380Q103 352 89 304Q84 288 81 285T61 282H55H44Q24 282 24 296",
 		567: "297 360T297 373T294 392T288 400T278 401H276Q237 398 200 363Q181 343 170 325T156 299T149 287T129 282H123H116Q102 282 97 284T92 298Q93 303 98 315T118 349T151 390T201 427T267 451H279Q357 451 388 422T420 354V339L370 138Q321 -60 317 -69Q287 -157 163 -194Q133 -201 99 -201Q39 -201 14 -178T-12 -125Q-12 -94 11 -69T68 -43Q93 -43 108 -57T123 -95Q123 -121 100 -151H104Q131 -151 155 -125T193 -60Q195 -54 244 141T294 345Q297 360 297 373"
 	}, {});
-})), ki = /* @__PURE__ */ e(((e) => {
+})), Vi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texCalligraphic = void 0, e.texCalligraphic = {
 		65: [
 			.728,
@@ -38821,9 +38952,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		]
 	};
-})), Ai = /* @__PURE__ */ e(((e) => {
+})), Hi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texCalligraphic = void 0;
-	var t = K(), n = ki();
+	var t = W(), n = Vi();
 	e.texCalligraphic = (0, t.AddPaths)(n.texCalligraphic, {
 		65: "576 668Q576 688 606 708T660 728Q676 728 675 712V571Q675 409 688 252Q696 122 720 57Q722 53 723 50T728 46T732 43T737 41T743 39L754 45Q788 61 803 61Q819 61 819 47Q818 43 814 35Q799 15 755 -7T675 -30Q659 -30 648 -25T630 -8T621 11T614 34Q603 77 599 106T594 146T591 160V163H460L329 164L316 145Q241 35 196 -7T119 -50T59 -24T30 43Q30 75 46 100T74 125Q81 125 83 120T88 104T96 84Q118 57 151 57Q189 57 277 182Q432 400 542 625L559 659H567Q574 659 575 660T576 668ZM584 249Q579 333 577 386T575 473T574 520V581L563 560Q497 426 412 290L372 228L370 224H371L383 228L393 232H586L584 249",
 		66: "304 342Q292 342 292 353Q292 372 323 391Q331 396 417 428T533 487Q563 512 563 555V562Q563 575 557 589T530 618T475 636Q429 636 396 613T330 539Q263 446 210 238Q196 183 173 120Q135 31 121 16Q108 1 85 -10T47 -22T32 -10Q32 -5 44 18T77 93T112 206Q135 296 154 395T182 550T191 615Q191 616 190 616Q188 616 179 611T157 601T131 594Q113 594 113 605Q113 623 144 644Q154 650 205 676T267 703Q277 705 279 705Q295 705 295 693Q295 686 288 635T278 575Q278 572 287 582Q336 635 402 669T540 704Q603 704 633 673T664 599Q664 559 638 523T580 462Q553 440 504 413L491 407L504 402Q566 381 596 338T627 244Q627 172 575 110T444 13T284 -22Q208 -22 158 28Q144 42 146 50Q150 67 178 85T230 103Q236 103 246 95T267 75T302 56T357 47Q436 47 486 93Q526 136 526 198V210Q526 228 518 249T491 292T436 330T350 345Q335 345 321 344T304 342",
@@ -38852,7 +38983,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		89: "65 599Q65 618 107 650T204 683Q267 683 312 643T380 533T414 385T424 217Q424 186 423 160T422 123Q426 123 468 170T567 304T650 469Q661 503 661 519Q661 546 639 570Q615 591 583 591Q569 591 569 616Q569 640 582 661T613 683Q624 683 638 679T671 664T702 625T714 558Q714 472 639 329T426 45Q361 -21 282 -82T154 -143Q97 -143 64 -104T31 -20Q31 4 44 25T70 46Q78 46 81 39T87 16T97 -9Q127 -51 182 -51Q184 -51 187 -50H190Q233 -41 314 25Q330 36 330 40Q336 79 336 178Q336 508 223 594Q199 614 158 619L148 620L139 611Q111 586 83 586Q65 586 65 599",
 		90: "694 220Q708 220 708 210Q708 195 695 167T658 105T593 42T502 3Q492 1 458 1Q400 1 293 11T150 22Q116 22 92 11T51 0Q37 0 37 10Q37 21 63 44T179 146T367 319L391 343H343L296 344Q285 350 285 358Q285 365 289 372T300 383T313 392T324 398L329 400H450L561 518Q597 558 607 571L621 587H596Q553 589 484 599T383 609Q342 609 326 596T301 555Q294 533 263 514T208 492Q189 492 189 503Q189 510 197 528T215 559Q249 607 318 645T466 683Q504 683 573 673T669 662L690 661Q734 682 748 683Q767 683 767 673Q767 666 746 640Q655 531 555 428L529 400Q529 399 543 399Q604 397 604 366Q604 350 587 337T551 322Q541 322 539 323Q529 328 529 334Q529 339 487 342L470 343L446 320Q272 153 200 96L235 95Q297 95 392 86T533 74H554Q586 116 597 159Q604 179 635 199T694 220"
 	}, {});
-})), ji = /* @__PURE__ */ e(((e) => {
+})), Ui = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texMathit = void 0, e.texMathit = {
 		65: [
 			.716,
@@ -39115,9 +39246,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.409
 		]
 	};
-})), Mi = /* @__PURE__ */ e(((e) => {
+})), Wi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texMathit = void 0;
-	var t = K(), n = ji();
+	var t = W(), n = Ui();
 	e.texMathit = (0, t.AddPaths)(n.texMathit, {
 		65: "85 46Q112 48 132 56T161 73T176 92T185 104Q185 106 353 407T524 709Q527 716 551 716Q568 716 572 712Q573 711 574 710Q576 708 594 384Q613 54 617 52H618Q626 46 672 46H689Q696 41 696 36Q696 13 683 0H670Q639 2 557 2Q526 2 500 2T459 2T441 1Q425 1 425 10Q425 12 427 24Q428 27 429 31T430 36T432 40T434 43T437 45T443 46T450 46Q514 46 514 69Q514 74 511 136L506 209H292L260 152Q222 84 222 74Q222 48 264 46Q280 46 280 35Q280 33 278 21Q275 7 272 4T259 0Q256 0 232 1T159 2Q135 2 109 1T78 0Q58 0 58 10Q58 14 61 26T66 40Q68 46 85 46ZM504 260Q503 263 496 407T486 553L466 520Q446 486 402 406L318 256Q318 255 411 255H504V260",
 		66: "57 11Q57 38 69 45L74 46Q78 46 85 46T99 46Q134 47 145 50T162 62Q164 66 233 344T303 626Q303 627 302 629V631Q296 637 241 637H223Q217 642 217 645T219 664Q223 677 229 683H411L593 682L605 680Q616 678 628 675T660 662T694 639T720 601T732 547Q732 519 726 503Q710 452 662 414T556 360L545 357L556 355Q604 346 641 312T678 221Q678 155 622 92T482 8Q459 2 439 2T256 0H154H105Q74 0 66 2T57 11ZM629 549Q628 550 629 557T627 576T619 600T601 622T570 636Q564 637 490 637Q472 637 454 637T424 636T411 636Q399 635 395 622T364 500Q333 377 332 376Q332 374 408 374L485 375L495 377Q547 390 588 437T629 549ZM504 336Q500 337 410 337Q323 337 322 336Q322 334 305 263T270 122T252 51Q252 47 337 46Q346 46 361 46T384 45Q425 45 455 55T515 95Q574 156 574 235Q574 276 555 304T504 336",
@@ -39172,7 +39303,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		121: "75 287Q75 299 89 333T135 404T205 441Q246 441 269 420T293 357Q292 338 259 245T225 95Q225 26 274 26Q325 26 367 93L405 245Q442 393 446 404Q460 431 490 431T522 402Q522 400 416 -24Q389 -102 327 -153T196 -205Q152 -205 122 -181T91 -119Q91 -84 110 -67T152 -49Q170 -49 180 -60T191 -87Q191 -108 174 -128Q167 -134 157 -138T146 -144Q155 -153 159 -156T173 -163T199 -167Q229 -167 255 -149T297 -105T325 -52T342 -6T347 15Q315 -10 269 -10Q204 -10 176 25T148 108Q148 161 184 262T221 383Q221 405 206 405Q178 405 158 375T128 313T116 279Q115 278 97 278H81Q75 284 75 287",
 		122: "160 317Q158 317 155 317Q136 317 136 324Q136 351 171 396T260 442Q292 442 321 410T365 375H369Q384 375 404 408L425 441Q427 442 444 442H460Q466 436 466 434Q466 419 426 367Q387 314 294 222T178 105L170 95L181 94Q198 93 236 81T295 68Q328 68 356 89T395 141Q398 150 401 151T419 153Q441 153 441 144Q441 110 394 50T282 -11Q251 -11 221 23T171 57Q157 57 143 47T121 26T104 3T95 -10Q93 -11 76 -11H60Q54 -5 54 -2Q54 3 61 14Q103 88 233 215Q349 329 349 338L302 351Q269 362 247 362Q227 362 212 356T192 342T183 327T178 320Q175 317 160 317"
 	}, {});
-})), Ni = /* @__PURE__ */ e(((e) => {
+})), Gi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texOldstyleBold = void 0, e.texOldstyleBold = {
 		48: [
 			.46,
@@ -39426,9 +39557,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		]
 	};
-})), Pi = /* @__PURE__ */ e(((e) => {
+})), Ki = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texOldstyleBold = void 0;
-	var t = K(), n = Ni();
+	var t = W(), n = Gi();
 	e.texOldstyleBold = (0, t.AddPaths)(n.texOldstyleBold, {
 		48: "259 460H279Q352 460 403 444T491 378Q528 320 528 219Q528 100 475 45Q417 -17 287 -17Q152 -17 99 44T46 219Q46 246 47 265T57 318T82 376T131 422T210 454Q234 460 259 460ZM389 229V271Q389 351 371 380T280 409Q232 409 208 385Q194 371 190 345T185 229V210Q185 108 194 83Q208 35 287 35Q317 35 336 42Q372 55 380 85T389 204V229",
 		49: "119 417Q191 417 240 428T310 450T338 461Q353 461 357 452T361 400Q361 389 361 342T360 254V62H420H456Q483 62 488 58T494 35V29Q494 13 491 7T473 0Q468 0 424 1T295 2T167 1T117 0Q114 0 111 0T107 1Q96 8 96 27V35Q96 54 102 58T140 62H170H229V213Q229 363 228 363Q220 360 196 358T150 356L130 355H93Q84 360 82 365T80 386Q80 404 81 407T95 417H119",
@@ -39467,7 +39598,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		89: "73 555Q49 555 49 573Q49 602 110 644T239 686Q319 686 376 624Q416 584 444 511T483 361T499 240T503 173Q503 165 504 165Q506 165 524 184T556 218Q631 297 674 377T718 485Q718 505 699 526Q673 552 628 552Q619 552 613 562T607 590Q607 617 621 645T658 685Q661 686 671 686Q718 686 757 652T797 545Q797 476 749 369T602 146Q500 29 371 -67T176 -164Q112 -164 74 -120T36 -29Q36 5 55 36T95 67Q104 67 108 59T115 39T128 12T154 -12Q183 -30 216 -30Q239 -30 305 7L361 44L367 49V54Q367 95 364 143T351 273T312 429T243 546Q206 581 156 588L146 581Q108 555 73 555",
 		90: "622 574Q522 579 420 579H396Q373 579 364 574T351 550Q339 516 297 490T218 462Q195 462 195 479Q195 487 197 492Q218 565 313 625T509 685Q564 685 650 683T755 680Q787 680 807 683T831 686Q853 686 853 669Q853 657 826 626Q742 532 641 437L619 415L622 414Q626 414 631 414T642 414Q697 411 697 388Q697 367 670 345T607 323Q605 323 592 325T546 329H522L490 302Q457 274 400 226T289 136L260 113L318 112Q345 111 452 109T587 106H627Q650 143 656 170Q666 197 710 225T788 253Q811 253 811 237Q811 211 781 160T710 77Q619 0 515 0Q507 0 497 0T484 1Q434 1 319 3T177 6Q123 6 95 2Q83 2 71 0H68Q46 0 46 17Q46 28 58 44Q68 56 100 80T210 165T383 307L408 329H361L314 330Q297 338 297 350Q297 368 320 388T368 413Q375 415 441 415H506L647 555L664 574H622"
 	}, {});
-})), Fi = /* @__PURE__ */ e(((e) => {
+})), qi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texOldstyle = void 0, e.texOldstyle = {
 		48: [
 			.452,
@@ -39721,9 +39852,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		]
 	};
-})), Ii = /* @__PURE__ */ e(((e) => {
+})), Ji = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texOldstyle = void 0;
-	var t = K(), n = Fi();
+	var t = W(), n = qi();
 	e.texOldstyle = (0, t.AddPaths)(n.texOldstyle, {
 		48: "39 213Q39 274 53 319T89 389T139 429T192 448T242 452Q347 452 400 400Q460 335 460 213Q460 -22 250 -22Q39 -22 39 213ZM364 242Q364 279 363 301T355 348T338 385T306 406T254 415Q250 415 245 415T238 416Q217 416 190 404T150 368Q136 339 136 221Q136 114 146 78T200 23Q219 16 250 16Q280 16 299 23Q341 41 352 77T364 221V242",
 		49: "116 410Q176 412 215 423T269 443T288 453H291Q293 453 301 447V254Q301 62 303 60Q307 52 322 49T394 46Q418 46 422 43T426 23Q426 8 424 4T411 0Q407 0 369 1T258 2T148 1T106 0Q96 0 94 4T91 23Q91 40 95 43T123 46Q180 46 195 49T215 61Q216 63 216 220V376Q192 367 119 364H93L86 371V403L92 410H116",
@@ -39762,7 +39893,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		89: "65 599Q65 618 107 650T204 683Q267 683 312 643T380 533T414 385T424 217Q424 186 423 160T422 123Q426 123 468 170T567 304T650 469Q661 503 661 519Q661 546 639 570Q615 591 583 591Q569 591 569 616Q569 640 582 661T613 683Q624 683 638 679T671 664T702 625T714 558Q714 472 639 329T426 45Q361 -21 282 -82T154 -143Q97 -143 64 -104T31 -20Q31 4 44 25T70 46Q78 46 81 39T87 16T97 -9Q127 -51 182 -51Q184 -51 187 -50H190Q233 -41 314 25Q330 36 330 40Q336 79 336 178Q336 508 223 594Q199 614 158 619L148 620L139 611Q111 586 83 586Q65 586 65 599",
 		90: "694 220Q708 220 708 210Q708 195 695 167T658 105T593 42T502 3Q492 1 458 1Q400 1 293 11T150 22Q116 22 92 11T51 0Q37 0 37 10Q37 21 63 44T179 146T367 319L391 343H343L296 344Q285 350 285 358Q285 365 289 372T300 383T313 392T324 398L329 400H450L561 518Q597 558 607 571L621 587H596Q553 589 484 599T383 609Q342 609 326 596T301 555Q294 533 263 514T208 492Q189 492 189 503Q189 510 197 528T215 559Q249 607 318 645T466 683Q504 683 573 673T669 662L690 661Q734 682 748 683Q767 683 767 673Q767 666 746 640Q655 531 555 428L529 400Q529 399 543 399Q604 397 604 366Q604 350 587 337T551 322Q541 322 539 323Q529 328 529 334Q529 339 487 342L470 343L446 320Q272 153 200 96L235 95Q297 95 392 86T533 74H554Q586 116 597 159Q604 179 635 199T694 220"
 	}, {});
-})), Li = /* @__PURE__ */ e(((e) => {
+})), Yi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texSize3 = void 0, e.texSize3 = {
 		40: [
 			1.45,
@@ -39886,9 +40017,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.75
 		]
 	};
-})), Ri = /* @__PURE__ */ e(((e) => {
+})), Xi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texSize3 = void 0;
-	var t = K(), n = Li();
+	var t = W(), n = Yi();
 	e.texSize3 = (0, t.AddPaths)(n.texSize3, {
 		40: "701 -940Q701 -943 695 -949H664Q662 -947 636 -922T591 -879T537 -818T475 -737T412 -636T350 -511T295 -362T250 -186T221 17T209 251Q209 962 573 1361Q596 1386 616 1405T649 1437T664 1450H695Q701 1444 701 1441Q701 1436 681 1415T629 1356T557 1261T476 1118T400 927T340 675T308 359Q306 321 306 250Q306 -139 400 -430T690 -924Q701 -936 701 -940",
 		41: "34 1438Q34 1446 37 1448T50 1450H56H71Q73 1448 99 1423T144 1380T198 1319T260 1238T323 1137T385 1013T440 864T485 688T514 485T526 251Q526 134 519 53Q472 -519 162 -860Q139 -885 119 -904T86 -936T71 -949H56Q43 -949 39 -947T34 -937Q88 -883 140 -813Q428 -430 428 251Q428 453 402 628T338 922T245 1146T145 1309T46 1425Q44 1427 42 1429T39 1433T36 1436L34 1438",
@@ -39915,7 +40046,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		12296: "126 242V259L361 845Q595 1431 597 1435Q610 1450 624 1450Q634 1450 644 1443T654 1419V1411L422 831Q190 253 190 250T422 -331L654 -910V-919Q654 -936 644 -943T624 -950Q612 -950 597 -935Q595 -931 361 -345L126 242",
 		12297: "94 1424Q94 1426 97 1432T107 1444T124 1450Q141 1450 152 1435Q154 1431 388 845L623 259V242L388 -345Q153 -933 152 -934Q142 -949 127 -949H125Q95 -949 95 -919V-910L327 -331Q559 247 559 250T327 831Q94 1411 94 1424"
 	}, {});
-})), zi = /* @__PURE__ */ e(((e) => {
+})), Zi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texSize4 = void 0, e.texSize4 = {
 		40: [
 			1.75,
@@ -40194,9 +40325,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			{ ic: .01 }
 		]
 	};
-})), Bi = /* @__PURE__ */ e(((e) => {
+})), Qi = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texSize4 = void 0;
-	var t = K(), n = zi();
+	var t = W(), n = Zi();
 	e.texSize4 = (0, t.AddPaths)(n.texSize4, {
 		40: "758 -1237T758 -1240T752 -1249H736Q718 -1249 717 -1248Q711 -1245 672 -1199Q237 -706 237 251T672 1700Q697 1730 716 1749Q718 1750 735 1750H752Q758 1744 758 1741Q758 1737 740 1713T689 1644T619 1537T540 1380T463 1176Q348 802 348 251Q348 -242 441 -599T744 -1218Q758 -1237 758 -1240",
 		41: "33 1741Q33 1750 51 1750H60H65Q73 1750 81 1743T119 1700Q554 1207 554 251Q554 -707 119 -1199Q76 -1250 66 -1250Q65 -1250 62 -1250T56 -1249Q55 -1249 53 -1249T49 -1250Q33 -1250 33 -1239Q33 -1236 50 -1214T98 -1150T163 -1052T238 -910T311 -727Q443 -335 443 251Q443 402 436 532T405 831T339 1142T224 1438T50 1716Q33 1737 33 1741",
@@ -40253,7 +40384,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		57685: "",
 		57686: ""
 	});
-})), Vi = /* @__PURE__ */ e(((e) => {
+})), $i = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texVariant = void 0, e.texVariant = {
 		710: [
 			.845,
@@ -40452,9 +40583,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			.778
 		]
 	};
-})), Hi = /* @__PURE__ */ e(((e) => {
+})), ea = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.texVariant = void 0;
-	var t = K(), n = Vi();
+	var t = W(), n = $i();
 	e.texVariant = (0, t.AddPaths)(n.texVariant, {
 		710: "1 561Q-3 563 -6 577T-12 604L-14 618Q-14 625 -7 628T23 635Q31 636 36 637Q63 641 621 745Q1148 845 1165 845Q1167 845 1752 739L2338 630Q2346 630 2346 618Q2340 565 2332 561Q2329 561 1749 654Q1617 675 1466 699T1241 736T1167 748Q1165 748 1093 737T867 700T583 654Q3 561 1 561",
 		732: "804 788Q717 788 606 772T397 732T213 685T75 645T18 628Q11 628 11 632Q8 637 4 668T2 704Q2 713 36 732Q55 739 242 795Q622 898 826 898Q893 898 947 895Q1009 887 1056 872T1187 819Q1286 776 1356 758T1527 739Q1614 739 1725 755T1934 795T2118 842T2256 882T2313 899Q2320 899 2320 895Q2323 890 2327 860T2329 824Q2329 818 2296 795Q2273 787 2089 732Q1810 657 1598 632Q1562 629 1492 629Q1389 629 1320 644T1144 708Q1048 751 977 769T804 788",
@@ -40495,9 +40626,9 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		10955: "82 -14T82 -7T95 15H431L529 170H435Q341 170 333 175Q149 218 98 368Q84 406 84 461Q84 515 98 555Q126 633 193 686T346 750Q347 750 373 750T440 751T520 752H680Q693 739 693 732Q693 727 680 712H526Q364 712 353 710Q268 700 207 646T126 512Q123 496 123 461T126 410Q141 350 180 304T280 232Q312 217 344 214T464 210H555L589 261Q613 301 620 311T635 321Q644 321 650 315T657 301Q657 296 651 286T630 252T604 212Q604 210 642 210H680Q693 197 693 190Q693 186 692 184T686 177T680 170H578L526 92L478 17L580 15H682Q693 4 693 -4T680 -25H451L353 -179L518 -181H682Q694 -193 694 -201Q694 -211 682 -219L504 -221H326L293 -272Q257 -332 246 -332Q238 -332 232 -326T225 -313Q225 -310 226 -308Q226 -305 251 -265T278 -223Q278 -221 186 -221H95Q93 -218 89 -214T84 -208T82 -201T95 -181H306L404 -25H249L93 -23L86 -19Q82 -14 82 -7",
 		10956: "82 732Q82 739 95 752H251Q415 752 426 750Q539 736 615 657Q667 599 689 517Q692 496 692 461T689 406Q668 325 615 266Q522 170 382 170H355L326 95Q319 80 311 59T298 28T293 17Q293 15 486 15H680Q693 0 693 -6T680 -25H275L213 -179L449 -181H682Q693 -192 693 -199T680 -221H198L178 -270Q153 -333 139 -333Q132 -333 126 -327T119 -314T135 -266T153 -223Q153 -221 124 -221H95Q82 -207 82 -201T95 -181H171L233 -25H162L93 -23L86 -19Q82 -14 82 -7T95 15H251L313 170H202L93 172L86 177Q82 182 82 190Q82 199 93 210H211L329 212L349 261Q366 301 372 311T386 321Q392 321 399 315T407 302Q407 295 390 254T373 210Q374 209 377 209Q412 209 444 217Q512 231 564 273T638 377Q651 414 651 461Q651 509 638 548Q613 613 555 656T422 710Q411 712 249 712H95Q82 727 82 732"
 	}, {});
-})), Ui = /* @__PURE__ */ e(((e) => {
+})), ta = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.delimiters = e.VSIZES = e.HDW3 = e.HDW2 = e.HDW1 = void 0;
-	var t = Vn();
+	var t = $n();
 	e.HDW1 = [
 		.75,
 		.25,
@@ -41426,7 +41557,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		65079: y,
 		65080: b
 	};
-})), Wi = /* @__PURE__ */ e(((e, t, n) => {
+})), na = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -41455,7 +41586,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		throw TypeError(t ? "Object is not iterable." : "Symbol.iterator is not defined.");
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.TeXFont = void 0;
-	var a = K(), o = Jr(), s = Xr(), c = Qr(), l = ei(), u = ni(), d = ii(), f = oi(), p = ci(), m = ui(), h = fi(), g = mi(), _ = gi(), v = vi(), y = bi(), b = Si(), x = wi(), S = Ei(), C = Oi(), w = Ai(), T = Mi(), E = Pi(), D = Ii(), O = Ri(), k = Bi(), A = Hi(), ee = Ui();
+	var a = W(), o = oi(), s = ci(), c = ui(), l = fi(), u = mi(), d = gi(), f = vi(), p = bi(), m = Si(), h = wi(), g = Ei(), _ = Oi(), v = Ai(), y = Mi(), b = Pi(), x = Ii(), S = Ri(), C = Bi(), w = Hi(), T = Wi(), E = Ki(), D = Ji(), O = Xi(), k = Qi(), A = ea(), ee = ta();
 	e.TeXFont = function(e) {
 		r(t, e);
 		function t(t) {
@@ -41530,7 +41661,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			"-tex-variant": "V"
 		}, t;
 	}((0, o.CommonTeXFontMixin)(a.SVGFontData));
-})), Gi = /* @__PURE__ */ e(((e) => {
+})), ra = /* @__PURE__ */ e(((e) => {
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.FontCache = void 0, e.FontCache = function() {
 		function e(e) {
 			this.cache = /* @__PURE__ */ new Map(), this.defs = null, this.localID = "", this.nextID = 0, this.jax = e;
@@ -41551,7 +41682,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			return this.defs;
 		}, e;
 	}();
-})), Ki = /* @__PURE__ */ e(((e, t, n) => {
+})), ia = /* @__PURE__ */ e(((e, t, n) => {
 	var r = n && n.__extends || (function() {
 		var e = function(t, n) {
 			return e = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(e, t) {
@@ -41591,7 +41722,7 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 		return a;
 	};
 	Object.defineProperty(e, "__esModule", { value: !0 }), e.SVG = e.XLINKNS = e.SVGNS = void 0;
-	var o = In(), s = qr(), c = Wi(), l = Gi(), u = F(), d = U();
+	var o = Jn(), s = ai(), c = na(), l = ra(), u = P(), d = H();
 	e.SVGNS = "http://www.w3.org/2000/svg", e.XLINKNS = "http://www.w3.org/1999/xlink", e.SVG = function(t) {
 		r(n, t);
 		function n(e) {
@@ -41719,13 +41850,13 @@ var xe = /* @__PURE__ */ e(((e, t, n) => {
 			}
 		}, n.FONTCACHEID = "MJX-SVG-global-cache", n.STYLESHEETID = "MJX-SVG-styles", n;
 	}(o.CommonOutputJax);
-})), qi = Le(), Ji = Ft(), Yi = Zt();
-Xt(), tn(), nn(), sn(), ln(), dn(), fn(), gn(), cn(), Sn(), Cn(), kn(), xn(), Nn(), Pn();
-var Xi = je(), Zi = Ki(), Qi = null, $i = null;
-function ea() {
-	if (!Qi) {
-		$i = (0, qi.liteAdaptor)(), (0, Ji.RegisterHTMLHandler)($i);
-		let e = new Yi.TeX({
+})), aa = Je(), oa = Kt(), sa = un();
+ln(), mn(), hn(), yn(), xn(), Cn(), wn(), On(), bn(), Pn(), Fn(), Vn(), Nn(), Gn(), Kn();
+var ca = He(), la = ia(), ua = null, da = null;
+function fa() {
+	if (!ua) {
+		da = (0, aa.liteAdaptor)(), (0, oa.RegisterHTMLHandler)(da);
+		let e = new sa.TeX({
 			packages: [
 				"base",
 				"ams",
@@ -41746,21 +41877,21 @@ function ea() {
 			formatError: (e, t) => {
 				throw t;
 			}
-		}), t = new Zi.SVG({ fontCache: "local" });
-		Qi = Xi.mathjax.document("", {
+		}), t = new la.SVG({ fontCache: "local" });
+		ua = ca.mathjax.document("", {
 			InputJax: e,
 			OutputJax: t
 		});
 	}
-	return Qi;
+	return ua;
 }
-var ta = /* @__PURE__ */ new Map();
-function na(e) {
+var pa = /* @__PURE__ */ new Map();
+function ma(e) {
 	let t = e.trim();
-	if (ta.has(t)) return ta.get(t);
+	if (pa.has(t)) return pa.get(t);
 	let n = null;
 	if (t) try {
-		let e = ea().convert(t, { display: !0 }), r = $i.firstChild(e), i = String($i.getAttribute(r, "viewBox") ?? "").split(/\s+/).map(Number), a = $i.outerHTML(r);
+		let e = fa().convert(t, { display: !0 }), r = da.firstChild(e), i = String(da.getAttribute(r, "viewBox") ?? "").split(/\s+/).map(Number), a = da.outerHTML(r);
 		i.length === 4 && i[2] > 0 && i[3] > 0 && !a.includes("data-mjx-error") && (n = {
 			svg: a,
 			w: i[2] / 1e3,
@@ -41769,39 +41900,39 @@ function na(e) {
 	} catch {
 		n = null;
 	}
-	return ta.size > 500 && ta.clear(), ta.set(t, n), n;
+	return pa.size > 500 && pa.clear(), pa.set(t, n), n;
 }
-var ra = (e) => na(e) !== null;
-function ia(e, t, n, r) {
+var ha = (e) => ma(e) !== null;
+function ga(e, t, n, r) {
 	let i = e.svg.slice(0, e.svg.indexOf(">"));
 	return `<svg width="${t}" height="${n}" color="${r}" style="color:${r}"${i.replace(/^<svg/, "").replace(/\s(width|height|style|color)="[^"]*"/g, "")}${e.svg.slice(i.length)}`;
 }
-var aa = "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace", oa = (e) => Math.min(240, Math.max(10, e));
-function sa(e, t) {
-	let n = na(e);
+var _a = "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace", va = (e) => Math.min(240, Math.max(10, e));
+function ya(e, t) {
+	let n = ma(e);
 	return n ? {
 		w: n.w * t,
 		h: n.h * t
 	} : null;
 }
-var ca = null;
-function la(e, t) {
-	return ca ??= document.createElement("canvas").getContext("2d"), ca.font = `${t}px ${aa}`, {
-		w: Math.max(ca.measureText(e).width, t),
+var ba = null;
+function xa(e, t) {
+	return ba ??= document.createElement("canvas").getContext("2d"), ba.font = `${t}px ${_a}`, {
+		w: Math.max(ba.measureText(e).width, t),
 		h: t * 1.3
 	};
 }
-var ua = (e, t) => sa(e, t) ?? la(e, t);
-function da(e, t) {
-	let n = sa(e, 40), r;
+var Sa = (e, t) => ya(e, t) ?? xa(e, t);
+function Ca(e, t) {
+	let n = ya(e, 40), r;
 	if (n) {
 		let e = t.h / Math.max(n.h, 1);
-		n.w * e > t.w * 1.6 && (e = t.w / Math.max(n.w, 1)), r = oa(40 * e);
+		n.w * e > t.w * 1.6 && (e = t.w / Math.max(n.w, 1)), r = va(40 * e);
 	} else {
-		let n = la(e, 40).w;
-		r = oa(Math.min(40 * t.w / Math.max(n, 1), t.h / 1.3, 28));
+		let n = xa(e, 40).w;
+		r = va(Math.min(40 * t.w / Math.max(n, 1), t.h / 1.3, 28));
 	}
-	let i = ua(e, r);
+	let i = Sa(e, r);
 	return {
 		fontSize: r,
 		frame: {
@@ -41812,66 +41943,66 @@ function da(e, t) {
 		}
 	};
 }
-var fa = /* @__PURE__ */ new Map(), pa = /* @__PURE__ */ new Set();
-function ma(e) {
-	return pa.add(e), () => pa.delete(e);
+var wa = /* @__PURE__ */ new Map(), Ta = /* @__PURE__ */ new Set();
+function Ea(e) {
+	return Ta.add(e), () => Ta.delete(e);
 }
-function ha(e, t) {
-	let n = na(e);
+function Da(e, t) {
+	let n = ma(e);
 	if (!n) return null;
-	let r = `${M(t)}|${e}`, i = fa.get(r);
+	let r = `${j(t)}|${e}`, i = wa.get(r);
 	if (!i) {
-		let e = ia(n, n.w * 100, n.h * 100, M(t));
-		i = new Image(), i.decoding = "async", i.onload = () => pa.forEach((e) => e()), i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(e)}`, fa.size > 300 && fa.clear(), fa.set(r, i);
+		let e = ga(n, n.w * 100, n.h * 100, j(t));
+		i = new Image(), i.decoding = "async", i.onload = () => Ta.forEach((e) => e()), i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(e)}`, wa.size > 300 && wa.clear(), wa.set(r, i);
 	}
 	return i;
 }
-async function ga(e, t) {
+async function Oa(e, t) {
 	await Promise.all(e.map((e) => {
-		let n = ha(e.latex, t.mathColor(e));
+		let n = Da(e.latex, t.mathColor(e));
 		return n && !n.complete ? n.decode().catch(() => {}) : void 0;
 	}));
 }
-function _a(e, t, n) {
+function ka(e, t, n) {
 	let r = v(t);
 	if (r.w <= 0 || r.h <= 0) return;
-	let i = n.mathColor(t), a = na(t.latex);
+	let i = n.mathColor(t), a = ma(t.latex);
 	if (a) {
-		let n = ha(t.latex, i);
+		let n = Da(t.latex, i);
 		if (!n?.complete || n.naturalWidth === 0) return;
 		let o = a.w * t.fontSize, s = a.h * t.fontSize, c = Math.min(r.w / o, r.h / s), l = o * c, u = s * c;
 		e.drawImage(n, r.x, r.y + (r.h - u) / 2, l, u);
 		return;
 	}
 	let o = t.fontSize;
-	e.save(), e.fillStyle = M(i), e.font = `${o}px ${aa}`, e.textBaseline = "alphabetic", e.fillText(t.latex, r.x, r.y + o), e.strokeStyle = "rgb(219, 51, 51)", e.lineWidth = Math.max(1, o / 16), e.setLineDash([o / 6, o / 10]), e.beginPath();
+	e.save(), e.fillStyle = j(i), e.font = `${o}px ${_a}`, e.textBaseline = "alphabetic", e.fillText(t.latex, r.x, r.y + o), e.strokeStyle = "rgb(219, 51, 51)", e.lineWidth = Math.max(1, o / 16), e.setLineDash([o / 6, o / 10]), e.beginPath();
 	let s = r.y + 1.18 * o;
 	e.moveTo(r.x, s), e.lineTo(r.x + r.w, s), e.stroke(), e.restore();
 }
 // src/render/renderer.ts
-var va = /* @__PURE__ */ new WeakMap();
-function ya(e) {
-	let t = va.get(e);
-	return t || (t = me(e.points, new Path2D()), va.set(e, t)), t;
+var Aa = /* @__PURE__ */ new WeakMap();
+function ja(e) {
+	let t = Aa.get(e);
+	return t || (t = Te(e.points, new Path2D()), Aa.set(e, t)), t;
 }
-var ba = null;
-function xa(e, t) {
-	return ba ??= document.createElement("canvas"), (ba.width < e || ba.height < t) && (ba.width = Math.max(ba.width, e), ba.height = Math.max(ba.height, t)), ba.getContext("2d");
+var Ma = null;
+function Na(e, t) {
+	return Ma ??= document.createElement("canvas"), (Ma.width < e || Ma.height < t) && (Ma.width = Math.max(Ma.width, e), Ma.height = Math.max(Ma.height, t)), Ma.getContext("2d");
 }
-function Sa(e, t, n) {
+function Pa(e, t, n) {
 	let r = [];
 	for (let e of t) {
 		if (e.stroke.tool !== "marker") continue;
-		let t = n.strokeColor(e.stroke), i = r.find((e) => ve(e.color, t));
+		let t = n.strokeColor(e.stroke), i = r.find((e) => ke(e.color, t));
 		i ? i.items.push(e) : r.push({
 			color: t,
 			items: [e]
 		});
 	}
-	for (let t of r) Ca(e, t.items, M(t.color), n);
-	for (let r of t) r.stroke.tool === "pen" && wa(e, r.stroke, r.path, n);
+	for (let t of r) Fa(e, t.items, j(t.color), n);
+	for (let r of t) r.stroke.tool === "pen" && Ia(e, r.stroke, r.path, n);
 }
-function Ca(e, t, n, i) {
+function Fa(e, t, n, i) {
 	let a = null;
 	for (let { stroke: e } of t) {
 		let t = _(e);
@@ -41880,41 +42011,50 @@ function Ca(e, t, n, i) {
 	if (!a) return;
 	let o = e.getTransform(), s = Math.max(0, Math.floor(o.a * a.x + o.e)), c = Math.max(0, Math.floor(o.d * a.y + o.f)), l = Math.min(e.canvas.width, Math.ceil(o.a * (a.x + a.w) + o.e)), u = Math.min(e.canvas.height, Math.ceil(o.d * (a.y + a.h) + o.f));
 	if (l <= s || u <= c) return;
-	let d = xa(e.canvas.width, e.canvas.height);
+	let d = Na(e.canvas.width, e.canvas.height);
 	d.setTransform(1, 0, 0, 1, 0, 0), d.clearRect(s, c, l - s, u - c), d.setTransform(o), d.strokeStyle = n, d.lineCap = "round", d.lineJoin = "round";
 	for (let { stroke: e, path: n } of t) d.lineWidth = e.width, d.stroke(n);
 	e.save(), e.setTransform(1, 0, 0, 1, 0, 0), e.globalAlpha = i.markerAlpha, e.globalCompositeOperation = i.markerBlend, e.drawImage(d.canvas, s, c, l - s, u - c, s, c, l - s, u - c), e.restore();
 }
-function wa(e, t, n, r) {
-	e.save(), e.strokeStyle = M(r.renderColor(t)), e.lineWidth = t.width, e.lineCap = "round", e.lineJoin = "round", t.tool === "marker" && (e.globalCompositeOperation = r.markerBlend), e.stroke(n), e.restore();
+function Ia(e, t, n, r) {
+	e.save(), e.strokeStyle = j(r.renderColor(t)), e.lineWidth = t.width, e.lineCap = "round", e.lineJoin = "round", t.tool === "marker" && (e.globalCompositeOperation = r.markerBlend), e.stroke(n), e.restore();
 }
-function Ta(e, t, n) {
-	for (let r of t.math) _a(e, r, n);
-	Sa(e, t.strokes.map((e) => ({
+function La(e, t, n) {
+	let r = y(t), i = t.scale, a = n.palette[1];
+	e.save(), e.beginPath(), e.roundRect(r.x, r.y, r.w, r.h, 10 * i), e.fillStyle = j(a, .06), e.fill(), e.strokeStyle = j(a, .6), e.lineWidth = 1.5 * i, e.stroke(), e.beginPath(), e.moveTo(r.x, r.y + 24 * i), e.lineTo(r.x + r.w, r.y + 24 * i), e.stroke(), e.fillStyle = j(a), e.textBaseline = "middle", e.font = `600 ${13 * i}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`, e.fillText(t.title || t.ref, r.x + 10 * i, r.y + 24 * i / 2, r.w - 20 * i), e.font = `500 ${15 * i}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`, e.textAlign = "center", e.fillText(`cell: ${t.ref}`, r.x + r.w / 2, r.y + (24 * i + r.h) / 2, r.w - 20 * i), e.restore();
+}
+function Ra(e, t, n) {
+	for (let r of t.math) ka(e, r, n);
+	for (let r of t.embeds) La(e, r, n);
+	Pa(e, t.strokes.map((e) => ({
 		stroke: e,
-		path: ya(e)
+		path: ja(e)
 	})), n);
 }
 // src/render/export.ts
-function Ea(e, t, n = 2, r = 32) {
-	let a = y(e);
-	if (!a) return null;
-	let o = u(i(a, r)), s = Math.floor(o.w * n), c = Math.floor(o.h * n);
-	if (s <= 0 || c <= 0) return null;
-	let l = document.createElement("canvas");
-	l.width = s, l.height = c;
-	let d = l.getContext("2d");
-	return d.fillStyle = M(t.paper), d.fillRect(0, 0, s, c), d.setTransform(n, 0, 0, n, -o.x * n, -o.y * n), Ta(d, e, t), l;
+function za(e, t, n = 2, r = 32, a = null) {
+	let o = b(e);
+	if (!o) return null;
+	let s = u(i(o, r)), c = Math.floor(s.w * n), l = Math.floor(s.h * n);
+	if (c <= 0 || l <= 0) return null;
+	let d = document.createElement("canvas");
+	d.width = c, d.height = l;
+	let f = d.getContext("2d");
+	if (f.fillStyle = j(t.paper), f.fillRect(0, 0, c, l), f.setTransform(n, 0, 0, n, -s.x * n, -s.y * n), Ra(f, e, t), a) {
+		let e = i(a, 10);
+		f.strokeStyle = "#0a84ff", f.lineWidth = 4 / n, f.setLineDash([12 / n, 8 / n]), f.strokeRect(e.x, e.y, e.w, e.h);
+	}
+	return d;
 }
-async function Da(e, t, n = 2, r = 32) {
-	return await ga(e.math, t), Ea(e, t, n, r);
+async function Ba(e, t, n = 2, r = 32, i = null) {
+	return await Oa(e.math, t), za(e, t, n, r, i);
 }
-async function Oa(e, t, n = 2, r = 32) {
-	let i = await Da(e, t, n, r);
-	return i ? new Promise((e) => i.toBlob(e, "image/png")) : Promise.resolve(null);
+async function Va(e, t, n = 2, r = 32, i = null) {
+	let a = await Ba(e, t, n, r, i);
+	return a ? new Promise((e) => a.toBlob(e, "image/png")) : Promise.resolve(null);
 }
 // src/math/recognizer.ts
-var q = class e extends Error {
+var G = class e extends Error {
 	kind;
 	constructor(t, n = "") {
 		super(e.describe(t, n)), this.kind = t;
@@ -41930,7 +42070,7 @@ var q = class e extends Error {
 		}
 	}
 };
-function ka(e) {
+function Ha(e) {
 	let t = e.trim();
 	if (t.startsWith("```")) {
 		let e = t.split(/\r?\n/);
@@ -41951,7 +42091,7 @@ function ka(e) {
 	}
 	return t;
 }
-function Aa(e) {
+function Ua(e) {
 	let t = null;
 	for (let n of e.split(/\r?\n/).reverse()) try {
 		let e = JSON.parse(n);
@@ -41960,68 +42100,71 @@ function Aa(e) {
 			break;
 		}
 	} catch {}
-	if (!t) throw new q("failed", "");
-	if (t.is_error === !0) throw new q("failed", String(t.result ?? t.subtype ?? ""));
-	let n = null, r = t.structured_output;
+	if (!t) throw new G("failed", "");
+	if (t.is_error === !0) throw new G("failed", String(t.result ?? t.subtype ?? ""));
+	return t;
+}
+function Wa(e) {
+	let t = Ua(e), n = null, r = t.structured_output;
 	if (r && typeof r.latex == "string" && (n = r.latex), n === null && typeof t.result == "string") try {
 		let e = JSON.parse(t.result);
 		n = typeof e?.latex == "string" ? e.latex : t.result;
 	} catch {
 		n = t.result;
 	}
-	let i = ka(n ?? "");
-	if (!i) throw new q("empty");
+	let i = Ha(n ?? "");
+	if (!i) throw new G("empty");
 	return i;
 }
-function ja(e, t, n) {
+function Ga(e, t, n) {
 	let r = `${t} ${e.kind === "failed" ? e.message : ""}`.toLowerCase();
 	if ([
 		"not logged in",
 		"/login",
 		"invalid api key",
 		"authentication"
-	].some((e) => r.includes(e))) return new q("notLoggedIn");
+	].some((e) => r.includes(e))) return new G("notLoggedIn");
 	if (e.kind === "failed" && !e.message) {
 		let e = t.trim();
-		return new q("failed", e ? e.slice(-600) : `Claude exited with status ${n}.`);
+		return new G("failed", e ? e.slice(-600) : `Claude exited with status ${n}.`);
 	}
 	return e;
 }
-async function Ma(e, t, n) {
+async function Ka(e, t, n) {
 	let r = await e({
 		png: t,
 		note: n
 	});
 	if ("error" in r) switch (r.error) {
-		case "not_found": throw new q("notFound");
-		case "timeout": throw new q("timedOut");
-		case "unavailable": throw new q("unavailable", r.message);
-		default: throw new q("failed", r.message ?? "Couldn't run Claude.");
+		case "not_found": throw new G("notFound");
+		case "timeout": throw new G("timedOut");
+		case "unavailable": throw new G("unavailable", r.message);
+		default: throw new G("failed", r.message ?? "Couldn't run Claude.");
 	}
 	try {
-		return Aa(r.stdout);
+		return Wa(r.stdout);
 	} catch (e) {
-		throw e instanceof q ? ja(e, r.stderr, r.status) : e;
+		throw e instanceof G ? Ga(e, r.stderr, r.status) : e;
 	}
 }
-async function Na(e, t, n) {
-	let r = await Ma(t, e, null);
+async function qa(e, t, n) {
+	let r = await Ka(t, e, null);
 	if (n(r)) return r;
 	let i = `Your previous answer was: ${r}\nThe renderer (MathJax) could not typeset it. Rewrite the same math using only basic, widely supported commands.`;
 	try {
-		let r = await Ma(t, e, i);
+		let r = await Ka(t, e, i);
 		if (n(r)) return r;
 	} catch {}
 	return r;
 }
 // src/ui/dom.ts
-function J(e, t = {}, n = []) {
+function K(e, t = {}, n = []) {
 	let r = document.createElement(e);
 	for (let [e, n] of Object.entries(t)) e === "class" ? r.className = n : r.setAttribute(e, n);
 	return r.append(...n), r;
 }
-function Y(e, t, n, r = "") {
-	let i = J("button", {
+function q(e, t, n, r = "") {
+	let i = K("button", {
 		class: `sk-button ${r}`.trim(),
 		title: t,
 		"aria-label": t,
@@ -42033,16 +42176,91 @@ function Y(e, t, n, r = "") {
 		e.stopPropagation(), n();
 	}), i;
 }
-var Pa = typeof navigator < "u" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-function X(e, { shift: t = !1, mod: n = !0 } = {}) {
-	return Pa ? `${t ? "⇧" : ""}${n ? "⌘" : ""}${e}` : [
+var Ja = typeof navigator < "u" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+function J(e, { shift: t = !1, mod: n = !0 } = {}) {
+	return Ja ? `${t ? "⇧" : ""}${n ? "⌘" : ""}${e}` : [
 		n ? "Ctrl" : "",
 		t ? "Shift" : "",
 		e
 	].filter(Boolean).join("+");
 }
-// src/ui/mathEditor.ts
-var Fa = 28, Ia = class {
+function Ya(e, t, n) {
+	let r = e.offsetWidth, i = e.offsetHeight, a = n.clientWidth, o = n.clientHeight, s = t.y + t.h + 12;
+	s + i > o - 8 && t.y - i - 12 >= 8 && (s = t.y - i - 12);
+	let c = t.x + t.w / 2 - r / 2;
+	e.style.left = `${Math.max(8, Math.min(a - r - 8, c))}px`, e.style.top = `${Math.max(8, Math.min(o - i - 8, s))}px`;
+}
+function Xa(e) {
+	for (let t of [
+		"keyup",
+		"pointerdown",
+		"wheel",
+		"copy",
+		"cut",
+		"paste"
+	]) e.addEventListener(t, (e) => e.stopPropagation());
+}
+// src/ui/askPrompt.ts
+var Za = class {
+	host;
+	actions;
+	el;
+	label;
+	text;
+	last = "";
+	constructor(e, t) {
+		this.host = e, this.actions = t, this.label = K("div", { class: "sk-ask-label" }), this.text = K("textarea", {
+			class: "sk-editor-text sk-ask-text",
+			rows: "2",
+			spellcheck: "true",
+			"aria-label": "Ask Claude",
+			placeholder: "Describe it, or press ↩ to let Claude read the sketch"
+		});
+		let n = K("button", {
+			type: "button",
+			class: "sk-editor-button"
+		}, ["Cancel"]), r = K("button", {
+			type: "button",
+			class: "sk-editor-button sk-primary",
+			title: "↩"
+		}, ["Ask"]);
+		n.addEventListener("click", () => this.actions.cancel()), r.addEventListener("click", () => this.submit()), this.el = K("div", {
+			class: "sk-editor sk-ask sk-glass",
+			hidden: ""
+		}, [
+			this.label,
+			this.text,
+			K("div", { class: "sk-editor-buttons" }, [
+				K("span", { class: "sk-ask-hint" }, [`↩ to ask · ⇧↩ new line · ${J("K")} opens this`]),
+				n,
+				r
+			])
+		]), this.el.addEventListener("keydown", (e) => {
+			e.stopPropagation(), e.key === "Escape" ? (e.preventDefault(), this.actions.cancel()) : e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), this.submit());
+		}), Xa(this.el);
+	}
+	get isOpen() {
+		return !this.el.hidden;
+	}
+	open(e, t) {
+		this.label.textContent = e, this.text.value = this.last, this.el.hidden = !1, this.position(t), this.text.focus({ preventScroll: !0 }), this.text.select();
+	}
+	remember(e) {
+		this.last = e;
+	}
+	forget() {
+		this.last = "";
+	}
+	close() {
+		this.el.hidden = !0;
+	}
+	position(e) {
+		Ya(this.el, e, this.host);
+	}
+	submit() {
+		this.actions.submit(this.text.value.trim());
+	}
+}, Qa = 28, $a = class {
 	host;
 	actions;
 	el;
@@ -42052,37 +42270,32 @@ var Fa = 28, Ia = class {
 	color = null;
 	id = null;
 	constructor(e, t) {
-		this.host = e, this.actions = t, this.preview = J("div", { class: "sk-editor-preview" }), this.text = J("textarea", {
+		this.host = e, this.actions = t, this.preview = K("div", { class: "sk-editor-preview" }), this.text = K("textarea", {
 			class: "sk-editor-text",
 			spellcheck: "false",
 			autocapitalize: "off",
 			"aria-label": "LaTeX"
 		});
-		let n = J("button", {
+		let n = K("button", {
 			type: "button",
 			class: "sk-editor-button"
-		}, ["Cancel"]), r = J("button", {
+		}, ["Cancel"]), r = K("button", {
 			type: "button",
 			class: "sk-editor-button sk-primary",
-			title: X("↩")
+			title: J("↩")
 		}, ["Done"]);
-		n.addEventListener("click", () => this.actions.cancel()), r.addEventListener("click", () => this.actions.commit(this.text.value)), this.el = J("div", {
+		n.addEventListener("click", () => this.actions.cancel()), r.addEventListener("click", () => this.actions.commit(this.text.value)), this.el = K("div", {
 			class: "sk-editor sk-glass",
 			hidden: ""
 		}, [
 			this.preview,
 			this.text,
-			J("div", { class: "sk-editor-buttons" }, [n, r])
+			K("div", { class: "sk-editor-buttons" }, [n, r])
 		]), this.text.addEventListener("input", () => this.updatePreview()), this.el.addEventListener("keydown", (e) => {
 			e.stopPropagation();
-			let t = Pa ? e.metaKey : e.ctrlKey;
+			let t = Ja ? e.metaKey : e.ctrlKey;
 			e.key === "Escape" ? (e.preventDefault(), this.actions.cancel()) : e.key === "Enter" && t && (e.preventDefault(), this.actions.commit(this.text.value));
-		}), this.el.addEventListener("keyup", (e) => e.stopPropagation()), this.el.addEventListener("pointerdown", (e) => e.stopPropagation()), this.el.addEventListener("wheel", (e) => e.stopPropagation());
-		for (let e of [
-			"copy",
-			"cut",
-			"paste"
-		]) this.el.addEventListener(e, (e) => e.stopPropagation());
+		}), Xa(this.el);
 	}
 	get isOpen() {
 		return !this.el.hidden;
@@ -42094,25 +42307,22 @@ var Fa = 28, Ia = class {
 		this.el.hidden = !0, this.id = null;
 	}
 	position(e) {
-		let t = this.el.offsetWidth, n = this.el.offsetHeight, r = this.host.clientWidth, i = this.host.clientHeight, a = e.y + e.h + 12;
-		a + n > i - 8 && e.y - n - 12 >= 8 && (a = e.y - n - 12);
-		let o = e.x + e.w / 2 - t / 2;
-		this.el.style.left = `${Math.max(8, Math.min(r - t - 8, o))}px`, this.el.style.top = `${Math.max(8, Math.min(i - n - 8, a))}px`;
+		Ya(this.el, e, this.host);
 	}
 	updatePreview() {
-		let e = na(this.text.value);
+		let e = ma(this.text.value);
 		if (!e || !this.theme) {
-			this.preview.replaceChildren(J("span", { class: "sk-editor-invalid" }, ["Can't typeset this yet"]));
+			this.preview.replaceChildren(K("span", { class: "sk-editor-invalid" }, ["Can't typeset this yet"]));
 			return;
 		}
-		let t = e.w * Fa, n = e.h * Fa, r = Math.min(1, 360 / t, 120 / n);
-		t *= r, n *= r, this.preview.innerHTML = ia(e, t, n, M(this.color ?? this.theme.palette[0])), this.preview.style.background = M(this.theme.paper);
+		let t = e.w * Qa, n = e.h * Qa, r = Math.min(1, 360 / t, 120 / n);
+		t *= r, n *= r, this.preview.innerHTML = ga(e, t, n, j(this.color ?? this.theme.palette[0])), this.preview.style.background = j(this.theme.paper);
 	}
-}, La = class {
+}, eo = class {
 	host;
 	el;
 	constructor(e) {
-		this.host = e, this.el = J("div", {
+		this.host = e, this.el = K("div", {
 			class: "sk-menu sk-glass",
 			role: "menu",
 			hidden: ""
@@ -42123,12 +42333,12 @@ var Fa = 28, Ia = class {
 	}
 	open(e, t, n) {
 		this.el.replaceChildren(...n.map((e) => {
-			if (e === "separator") return J("hr");
-			let t = J("button", {
+			if (e === "separator") return K("hr");
+			let t = K("button", {
 				type: "button",
 				role: "menuitem"
 			}, [e.checked === void 0 ? e.label : `${e.checked ? "✓" : " "} ${e.label}`]);
-			return e.shortcut && t.append(J("kbd", {}, [e.shortcut])), t.disabled = !!e.disabled, t.addEventListener("click", (t) => {
+			return e.shortcut && t.append(K("kbd", {}, [e.shortcut])), t.disabled = !!e.disabled, t.addEventListener("click", (t) => {
 				t.stopPropagation(), this.close(), e.action();
 			}), t;
 		})), this.el.hidden = !1;
@@ -42138,23 +42348,24 @@ var Fa = 28, Ia = class {
 	close() {
 		this.el.hidden = !0;
 	}
-}, Z = (e) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${e}</svg>`, Q = {
-	pen: Z("<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>"),
-	marker: Z("<path d=\"m9 11-6 6v3h9l3-3\"/><path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\"/>"),
-	eraser: Z("<path d=\"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21\"/><path d=\"m5.082 11.09 8.828 8.828\"/>"),
-	select: Z("<path d=\"M3.704 14.467A10 8 0 0 1 2 10a10 8 0 0 1 20 0 10 8 0 0 1-10 8 10 8 0 0 1-5.181-1.158\"/><path d=\"M7 22a5 5 0 0 1-2-3.994\"/><circle cx=\"5\" cy=\"16\" r=\"2\"/>"),
-	undo: Z("<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 0 11H11\"/>"),
-	redo: Z("<path d=\"m15 14 5-5-5-5\"/><path d=\"M20 9H9.5a5.5 5.5 0 0 0 0 11H13\"/>"),
-	sun: Z("<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>"),
-	moon: Z("<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>"),
-	plain: Z("<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>"),
-	dots: Z("<circle cx=\"6\" cy=\"6\" r=\".6\"/><circle cx=\"12\" cy=\"6\" r=\".6\"/><circle cx=\"18\" cy=\"6\" r=\".6\"/><circle cx=\"6\" cy=\"12\" r=\".6\"/><circle cx=\"12\" cy=\"12\" r=\".6\"/><circle cx=\"18\" cy=\"12\" r=\".6\"/><circle cx=\"6\" cy=\"18\" r=\".6\"/><circle cx=\"12\" cy=\"18\" r=\".6\"/><circle cx=\"18\" cy=\"18\" r=\".6\"/>"),
-	grid: Z("<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M3 15h18\"/><path d=\"M9 3v18\"/><path d=\"M15 3v18\"/>"),
-	trash: Z("<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>"),
-	latex: Z("<path d=\"M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2\"/>"),
-	revert: Z("<path d=\"M3 14c1.5-4 3.5-6 5-4s1 6 3 6 2.5-8 5-8 3 4 5 4\"/>"),
-	copy: Z("<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>")
-}, Ra = [
+}, Y = (e) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${e}</svg>`, X = {
+	pen: Y("<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>"),
+	marker: Y("<path d=\"m9 11-6 6v3h9l3-3\"/><path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\"/>"),
+	eraser: Y("<path d=\"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21\"/><path d=\"m5.082 11.09 8.828 8.828\"/>"),
+	select: Y("<path d=\"M3.704 14.467A10 8 0 0 1 2 10a10 8 0 0 1 20 0 10 8 0 0 1-10 8 10 8 0 0 1-5.181-1.158\"/><path d=\"M7 22a5 5 0 0 1-2-3.994\"/><circle cx=\"5\" cy=\"16\" r=\"2\"/>"),
+	undo: Y("<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 0 11H11\"/>"),
+	redo: Y("<path d=\"m15 14 5-5-5-5\"/><path d=\"M20 9H9.5a5.5 5.5 0 0 0 0 11H13\"/>"),
+	sun: Y("<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>"),
+	moon: Y("<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>"),
+	plain: Y("<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>"),
+	dots: Y("<circle cx=\"6\" cy=\"6\" r=\".6\"/><circle cx=\"12\" cy=\"6\" r=\".6\"/><circle cx=\"18\" cy=\"6\" r=\".6\"/><circle cx=\"6\" cy=\"12\" r=\".6\"/><circle cx=\"12\" cy=\"12\" r=\".6\"/><circle cx=\"18\" cy=\"12\" r=\".6\"/><circle cx=\"6\" cy=\"18\" r=\".6\"/><circle cx=\"12\" cy=\"18\" r=\".6\"/><circle cx=\"18\" cy=\"18\" r=\".6\"/>"),
+	grid: Y("<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M3 15h18\"/><path d=\"M9 3v18\"/><path d=\"M15 3v18\"/>"),
+	trash: Y("<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>"),
+	latex: Y("<path d=\"M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2\"/>"),
+	revert: Y("<path d=\"M3 14c1.5-4 3.5-6 5-4s1 6 3 6 2.5-8 5-8 3 4 5 4\"/>"),
+	copy: Y("<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"),
+	sparkles: Y("<path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/><path d=\"M20 3v4\"/><path d=\"M22 5h-4\"/>")
+}, to = [
 	{
 		tool: "pen",
 		title: "Pen (P)"
@@ -42171,15 +42382,15 @@ var Fa = 28, Ia = class {
 		tool: "select",
 		title: "Select (S)"
 	}
-], za = [
+], no = [
 	"Thin",
 	"Medium",
 	"Thick"
-], Ba = {
+], ro = {
 	plain: "Plain",
 	dots: "Dots",
 	grid: "Grid"
-}, Va = class {
+}, io = class {
 	el;
 	toolButtons;
 	widthButtons;
@@ -42189,15 +42400,15 @@ var Fa = 28, Ia = class {
 	undoButton;
 	redoButton;
 	constructor(e) {
-		this.toolButtons = Ra.map(({ tool: t, title: n }) => Y(Q[t], n, () => e.setTool(t))), this.widthButtons = za.map((t, n) => {
-			let r = Y("", `${t} ([ / ])`, () => e.setWidth(n), "sk-width"), i = 3 + n * 2.5;
-			return r.append(J("span", { style: `width:${i}px;height:${i}px` })), r;
+		this.toolButtons = to.map(({ tool: t, title: n }) => q(X[t], n, () => e.setTool(t))), this.widthButtons = no.map((t, n) => {
+			let r = q("", `${t} ([ / ])`, () => e.setWidth(n), "sk-width"), i = 3 + n * 2.5;
+			return r.append(K("span", { style: `width:${i}px;height:${i}px` })), r;
 		}), this.swatchButtons = Array.from({ length: 6 }, (t, n) => {
-			let r = Y("", `Color ${n + 1}`, () => e.setSwatch(n), "sk-swatch");
-			return r.append(J("span")), r;
-		}), this.backgroundButton = Y("", "Background", () => e.cycleBackground(), "sk-small"), this.themeButton = Y("", "", () => e.toggleTheme(), "sk-small"), this.undoButton = Y(Q.undo, "Undo", () => e.undo(), "sk-small"), this.redoButton = Y(Q.redo, "Redo", () => e.redo(), "sk-small");
-		let t = (e) => J("div", { class: "sk-section" }, e), n = () => J("div", { class: "sk-divider" });
-		this.el = J("div", { class: "sk-palette sk-glass" }, [
+			let r = q("", `Color ${n + 1}`, () => e.setSwatch(n), "sk-swatch");
+			return r.append(K("span")), r;
+		}), this.backgroundButton = q("", "Background", () => e.cycleBackground(), "sk-small"), this.themeButton = q("", "", () => e.toggleTheme(), "sk-small"), this.undoButton = q(X.undo, "Undo", () => e.undo(), "sk-small"), this.redoButton = q(X.redo, "Redo", () => e.redo(), "sk-small");
+		let t = (e) => K("div", { class: "sk-section" }, e), n = () => K("div", { class: "sk-divider" });
+		this.el = K("div", { class: "sk-palette sk-glass" }, [
 			t(this.toolButtons),
 			n(),
 			t(this.widthButtons),
@@ -42213,45 +42424,49 @@ var Fa = 28, Ia = class {
 		]), this.el.addEventListener("pointerdown", (e) => e.stopPropagation()), this.el.addEventListener("contextmenu", (e) => e.preventDefault());
 	}
 	update(e) {
-		this.toolButtons.forEach((t, n) => t.classList.toggle("sk-on", Ra[n].tool === e.tool)), this.widthButtons.forEach((t, n) => t.classList.toggle("sk-on", n === e.widthIndex)), this.swatchButtons.forEach((t, n) => {
-			t.classList.toggle("sk-on", n === e.swatch && (e.tool === "pen" || e.tool === "marker")), t.firstElementChild.style.background = M(e.theme.palette[n]);
+		this.toolButtons.forEach((t, n) => t.classList.toggle("sk-on", to[n].tool === e.tool)), this.widthButtons.forEach((t, n) => t.classList.toggle("sk-on", n === e.widthIndex)), this.swatchButtons.forEach((t, n) => {
+			t.classList.toggle("sk-on", n === e.swatch && (e.tool === "pen" || e.tool === "marker")), t.firstElementChild.style.background = j(e.theme.palette[n]);
 		});
 		let t = {
 			plain: "dots",
 			dots: "grid",
 			grid: "plain"
 		};
-		this.backgroundButton.innerHTML = Q[e.background], this.backgroundButton.title = `Background: ${Ba[e.background]} (click for ${Ba[t[e.background]]})`, this.themeButton.innerHTML = e.theme.isDark ? Q.sun : Q.moon, this.themeButton.title = e.theme.isDark ? "Light board" : "Dark board", this.undoButton.disabled = !e.canUndo, this.redoButton.disabled = !e.canRedo;
+		this.backgroundButton.innerHTML = X[e.background], this.backgroundButton.title = `Background: ${ro[e.background]} (click for ${ro[t[e.background]]})`, this.themeButton.innerHTML = e.theme.isDark ? X.sun : X.moon, this.themeButton.title = e.theme.isDark ? "Light board" : "Dark board", this.undoButton.disabled = !e.canUndo, this.redoButton.disabled = !e.canRedo;
 	}
-}, Ha = class {
+}, ao = class {
 	el;
 	buttons;
 	constructor(e) {
-		let t = Y(Q.latex, `Convert to LaTeX (${X("L")})`, () => e.convert());
-		t.append(J("span", {}, ["LaTeX"])), this.buttons = {
+		let t = q(X.latex, `Convert to LaTeX (${J("L")})`, () => e.convert());
+		t.append(K("span", {}, ["LaTeX"]));
+		let n = q(X.sparkles, `Ask Claude (${J("K")})`, () => e.ask());
+		n.append(K("span", {}, ["Ask"])), this.buttons = {
+			canAsk: n,
 			canConvert: t,
-			canEdit: Y(Q.pen, "Edit LaTeX (Return)", () => e.edit()),
-			canRevert: Y(Q.revert, "Revert to Ink", () => e.revert()),
-			canCopyLatex: Y(Q.copy, "Copy LaTeX", () => e.copyLatex()),
-			delete: Y(Q.trash, "Delete (⌫)", () => e.delete())
-		}, this.el = J("div", {
+			canEdit: q(X.pen, "Edit LaTeX (Return)", () => e.edit()),
+			canRevert: q(X.revert, "Revert to Ink", () => e.revert()),
+			canCopyLatex: q(X.copy, "Copy LaTeX", () => e.copyLatex()),
+			delete: q(X.trash, "Delete (⌫)", () => e.delete())
+		}, this.el = K("div", {
 			class: "sk-selection-bar sk-glass",
 			hidden: ""
 		}, Object.values(this.buttons)), this.el.addEventListener("pointerdown", (e) => e.stopPropagation());
 	}
 	update(e) {
 		for (let t of [
+			"canAsk",
 			"canConvert",
 			"canEdit",
 			"canRevert",
 			"canCopyLatex"
 		]) this.buttons[t].hidden = !e[t];
 	}
-}, Ua = class {
+}, oo = class {
 	el;
 	timer = 0;
 	constructor() {
-		this.el = J("div", {
+		this.el = K("div", {
 			class: "sk-toast sk-glass",
 			role: "status",
 			hidden: ""
@@ -42265,9 +42480,9 @@ var Fa = 28, Ia = class {
 	hide() {
 		clearTimeout(this.timer), this.el.hidden = !0;
 	}
-}, Wa = ".sk-root{--sk-ink:#1f1f1f;--sk-accent:#007aff;--sk-glass:#ffffffb8;--sk-glass-border:#0000001a;--sk-shadow:0 4px 18px #0000001f, 0 1px 3px #00000014;-webkit-user-select:none;user-select:none;touch-action:none;width:100%;height:100%;min-height:200px;color:var(--sk-ink);box-sizing:border-box;outline:none;font:500 12px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif;position:relative;overflow:hidden}.sk-root *,.sk-root :before,.sk-root :after{box-sizing:inherit}.sk-root.sk-dark{--sk-ink:#f2f2f2;--sk-glass:#303236b8;--sk-glass-border:#ffffff1a;--sk-shadow:0 4px 18px #0006, 0 1px 3px #0000004d}.sk-canvas{width:100%;height:100%;display:block;position:absolute;inset:0}.sk-glass{background:var(--sk-glass);border:.5px solid var(--sk-glass-border);box-shadow:var(--sk-shadow);-webkit-backdrop-filter:blur(18px)saturate(1.6)}.sk-palette{z-index:2;border-radius:18px;flex-direction:column;align-items:center;gap:5px;padding:7px 4px;display:flex;position:absolute;top:50%;left:10px;transform:translateY(-50%)}.sk-section{flex-direction:column;align-items:center;gap:2px;display:flex}.sk-divider{background:var(--sk-ink);opacity:.12;width:18px;height:1px}.sk-button{all:unset;width:26px;height:24px;color:var(--sk-ink);cursor:default;border-radius:7px;justify-content:center;align-items:center;display:flex}.sk-button[hidden]{display:none}.sk-button svg{width:15px;height:15px}.sk-button.sk-small{height:20px}.sk-button.sk-small svg{width:13px;height:13px}.sk-button:hover{background:color-mix(in srgb, var(--sk-ink) 8%, transparent)}.sk-button.sk-on{color:var(--sk-accent);background:color-mix(in srgb, var(--sk-accent) 15%, transparent)}.sk-button:disabled{opacity:.3;background:0 0}.sk-width{border-radius:5px;width:20px;height:16px}.sk-width.sk-on{background:color-mix(in srgb, var(--sk-ink) 14%, transparent);color:var(--sk-ink)}.sk-width span{background:currentColor;border-radius:50%;display:block}.sk-swatch{border-radius:50%;width:20px;height:20px}.sk-swatch span{width:14px;height:14px;box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--sk-ink) 15%, transparent);border-radius:50%;display:block}.sk-swatch.sk-on{box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--sk-ink) 70%, transparent);background:0 0}.sk-selection-bar{z-index:2;border-radius:14px;gap:2px;padding:3px 5px;display:flex;position:absolute}.sk-selection-bar[hidden]{display:none}.sk-selection-bar .sk-button{gap:4px;width:auto;min-width:26px;padding:0 6px}.sk-menu{z-index:3;border-radius:10px;flex-direction:column;min-width:170px;padding:5px;display:flex;position:absolute}.sk-menu[hidden]{display:none}.sk-menu button{all:unset;color:var(--sk-ink);border-radius:5px;justify-content:space-between;gap:24px;padding:4px 9px;font-size:13px;font-weight:400;display:flex}.sk-menu button:hover,.sk-menu button:focus-visible{background:var(--sk-accent);color:#fff}.sk-menu button:disabled{opacity:.35;color:var(--sk-ink);background:0 0}.sk-menu kbd{font:inherit;opacity:.55}.sk-menu hr{background:var(--sk-ink);opacity:.12;border:none;height:1px;margin:4px 8px}.sk-toast{white-space:pre-wrap;z-index:4;border-radius:12px;max-width:min(560px,100% - 40px);padding:8px 14px;font-size:12px;font-weight:400;line-height:1.4;position:absolute;bottom:18px;left:50%;transform:translate(-50%)}.sk-toast[hidden]{display:none}.sk-editor{z-index:3;border-radius:14px;flex-direction:column;gap:10px;width:404px;padding:12px;display:flex;position:absolute}.sk-editor[hidden]{display:none}.sk-editor-preview{border-radius:8px;justify-content:center;align-items:center;min-height:56px;max-height:140px;padding:10px;display:flex;overflow:hidden}.sk-editor-invalid{opacity:.5}.sk-editor-text{resize:none;border:1px solid color-mix(in srgb, var(--sk-ink) 18%, transparent);background:color-mix(in srgb, var(--sk-ink) 4%, transparent);width:100%;height:84px;color:var(--sk-ink);-webkit-user-select:text;user-select:text;border-radius:6px;outline:none;padding:6px 8px;font:13px/1.4 ui-monospace,SF Mono,Menlo,Consolas,monospace}.sk-editor-text:focus{border-color:var(--sk-accent)}.sk-editor-buttons{justify-content:flex-end;gap:8px;display:flex}.sk-editor-button{all:unset;color:var(--sk-ink);background:color-mix(in srgb, var(--sk-ink) 9%, transparent);border-radius:6px;padding:4px 14px;font-size:13px;font-weight:400}.sk-editor-button.sk-primary{background:var(--sk-accent);color:#fff}";
+}, so = ".sk-root{--sk-ink:#1f1f1f;--sk-accent:#007aff;--sk-glass:#ffffffb8;--sk-glass-border:#0000001a;--sk-shadow:0 4px 18px #0000001f, 0 1px 3px #00000014;-webkit-user-select:none;user-select:none;touch-action:none;width:100%;height:100%;min-height:200px;color:var(--sk-ink);box-sizing:border-box;outline:none;font:500 12px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif;position:relative;overflow:hidden}.sk-root *,.sk-root :before,.sk-root :after{box-sizing:inherit}.sk-root.sk-dark{--sk-ink:#f2f2f2;--sk-glass:#303236b8;--sk-glass-border:#ffffff1a;--sk-shadow:0 4px 18px #0006, 0 1px 3px #0000004d}.sk-canvas{width:100%;height:100%;display:block;position:absolute;inset:0}.sk-glass{background:var(--sk-glass);border:.5px solid var(--sk-glass-border);box-shadow:var(--sk-shadow);-webkit-backdrop-filter:blur(18px)saturate(1.6)}.sk-palette{z-index:2;border-radius:18px;flex-direction:column;align-items:center;gap:5px;padding:7px 4px;display:flex;position:absolute;top:50%;left:10px;transform:translateY(-50%)}.sk-section{flex-direction:column;align-items:center;gap:2px;display:flex}.sk-divider{background:var(--sk-ink);opacity:.12;width:18px;height:1px}.sk-button{all:unset;width:26px;height:24px;color:var(--sk-ink);cursor:default;border-radius:7px;justify-content:center;align-items:center;display:flex}.sk-button[hidden]{display:none}.sk-button svg{width:15px;height:15px}.sk-button.sk-small{height:20px}.sk-button.sk-small svg{width:13px;height:13px}.sk-button:hover{background:color-mix(in srgb, var(--sk-ink) 8%, transparent)}.sk-button.sk-on{color:var(--sk-accent);background:color-mix(in srgb, var(--sk-accent) 15%, transparent)}.sk-button:disabled{opacity:.3;background:0 0}.sk-width{border-radius:5px;width:20px;height:16px}.sk-width.sk-on{background:color-mix(in srgb, var(--sk-ink) 14%, transparent);color:var(--sk-ink)}.sk-width span{background:currentColor;border-radius:50%;display:block}.sk-swatch{border-radius:50%;width:20px;height:20px}.sk-swatch span{width:14px;height:14px;box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--sk-ink) 15%, transparent);border-radius:50%;display:block}.sk-swatch.sk-on{box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--sk-ink) 70%, transparent);background:0 0}.sk-selection-bar{z-index:2;border-radius:14px;gap:2px;padding:3px 5px;display:flex;position:absolute}.sk-selection-bar[hidden]{display:none}.sk-selection-bar .sk-button{gap:4px;width:auto;min-width:26px;padding:0 6px}.sk-menu{z-index:3;border-radius:10px;flex-direction:column;min-width:170px;padding:5px;display:flex;position:absolute}.sk-menu[hidden]{display:none}.sk-menu button{all:unset;color:var(--sk-ink);border-radius:5px;justify-content:space-between;gap:24px;padding:4px 9px;font-size:13px;font-weight:400;display:flex}.sk-menu button:hover,.sk-menu button:focus-visible{background:var(--sk-accent);color:#fff}.sk-menu button:disabled{opacity:.35;color:var(--sk-ink);background:0 0}.sk-menu kbd{font:inherit;opacity:.55}.sk-menu hr{background:var(--sk-ink);opacity:.12;border:none;height:1px;margin:4px 8px}.sk-toast{white-space:pre-wrap;z-index:4;border-radius:12px;max-width:min(560px,100% - 40px);padding:8px 14px;font-size:12px;font-weight:400;line-height:1.4;position:absolute;bottom:18px;left:50%;transform:translate(-50%)}.sk-toast[hidden]{display:none}.sk-editor{z-index:3;border-radius:14px;flex-direction:column;gap:10px;width:404px;padding:12px;display:flex;position:absolute}.sk-editor[hidden]{display:none}.sk-editor-preview{border-radius:8px;justify-content:center;align-items:center;min-height:56px;max-height:140px;padding:10px;display:flex;overflow:hidden}.sk-editor-invalid{opacity:.5}.sk-editor-text{resize:none;border:1px solid color-mix(in srgb, var(--sk-ink) 18%, transparent);background:color-mix(in srgb, var(--sk-ink) 4%, transparent);width:100%;height:84px;color:var(--sk-ink);-webkit-user-select:text;user-select:text;border-radius:6px;outline:none;padding:6px 8px;font:13px/1.4 ui-monospace,SF Mono,Menlo,Consolas,monospace}.sk-editor-text:focus{border-color:var(--sk-accent)}.sk-editor-buttons{justify-content:flex-end;gap:8px;display:flex}.sk-editor-button{all:unset;color:var(--sk-ink);background:color-mix(in srgb, var(--sk-ink) 9%, transparent);border-radius:6px;padding:4px 14px;font-size:13px;font-weight:400}.sk-editor-button.sk-primary{background:var(--sk-accent);color:#fff}.sk-embeds,.sk-overlay{pointer-events:none;position:absolute;inset:0;overflow:hidden}.sk-overlay{width:100%;height:100%;display:block}.sk-embed-plane{transform-origin:0 0;position:absolute;top:0;left:0}.sk-embed{--sk-embed-paper:white;transform-origin:0 0;background:var(--sk-embed-paper);border:1px solid color-mix(in srgb, var(--sk-ink) 14%, transparent);border-radius:10px;flex-direction:column;display:flex;position:absolute;overflow:hidden;box-shadow:0 1px 2px #0000000f,0 4px 14px #0000000f}.sk-dark .sk-embed{--sk-embed-paper:#1e1f22}.sk-embed.sk-active{border-color:color-mix(in srgb, var(--sk-accent) 55%, transparent)}.sk-embed-header{color:color-mix(in srgb, var(--sk-ink) 60%, transparent);border-bottom:1px solid color-mix(in srgb, var(--sk-ink) 8%, transparent);white-space:nowrap;flex:none;align-items:center;gap:6px;padding:0 10px;font-size:11px;font-weight:600;display:flex;overflow:hidden}.sk-embed-title{text-overflow:ellipsis;overflow:hidden}.sk-embed-content{pointer-events:auto;-webkit-user-select:text;user-select:text;touch-action:auto;flex:1;min-height:0;overflow:auto}.sk-embed-body{display:flow-root}.sk-embed-placeholder{opacity:.5;padding:12px;font-family:ui-monospace,SF Mono,Menlo,Consolas,monospace}.sk-ask{gap:8px;width:380px}.sk-ask-label{opacity:.75;font-size:12px;font-weight:600}.sk-ask-text{height:auto;min-height:52px;font:400 13px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif}.sk-ask-hint{opacity:.5;align-self:center;margin-right:auto;font-size:11px;font-weight:400}.sk-editor-button:disabled{opacity:.45}";
 // src/canvas/appearance.ts
-function Ga() {
+function co() {
 	let e = document.body, t = document.documentElement, n = e?.dataset.jpThemeLight;
 	if (n === "false") return !0;
 	if (n === "true") return !1;
@@ -42280,7 +42495,7 @@ function Ga() {
 	}
 	return matchMedia("(prefers-color-scheme: dark)").matches;
 }
-function Ka(e) {
+function lo(e) {
 	let t = matchMedia("(prefers-color-scheme: dark)");
 	t.addEventListener("change", e);
 	let n = new MutationObserver(e), r = {
@@ -42297,48 +42512,48 @@ function Ka(e) {
 	};
 }
 // src/core/codec.ts
-var qa = class extends Error {};
-function Ja(e) {
-	throw new qa(`Not a Sketcher board: bad ${e}`);
+var uo = class extends Error {};
+function Z(e) {
+	throw new uo(`Not a Sketcher board: bad ${e}`);
 }
-function $(e, t) {
-	return typeof e == "number" && Number.isFinite(e) || Ja(t), e;
+function Q(e, t) {
+	return typeof e == "number" && Number.isFinite(e) || Z(t), e;
 }
-function Ya(e, t) {
-	return (typeof e != "object" || !e || Array.isArray(e)) && Ja(t), e;
+function fo(e, t) {
+	return (typeof e != "object" || !e || Array.isArray(e)) && Z(t), e;
 }
-function Xa(e, t) {
-	return Array.isArray(e) || Ja(t), e;
+function po(e, t) {
+	return Array.isArray(e) || Z(t), e;
 }
-function Za(e, t) {
-	let n = Xa(e, t);
-	return n.length !== 2 && Ja(t), [$(n[0], t), $(n[1], t)];
+function mo(e, t) {
+	let n = po(e, t);
+	return n.length !== 2 && Z(t), [Q(n[0], t), Q(n[1], t)];
 }
-function Qa(e) {
-	let t = Ya(e, "color");
+function ho(e) {
+	let t = fo(e, "color");
 	return {
-		r: $(t.r, "color"),
-		g: $(t.g, "color"),
-		b: $(t.b, "color"),
-		a: $(t.a, "color")
+		r: Q(t.r, "color"),
+		g: Q(t.g, "color"),
+		b: Q(t.b, "color"),
+		a: Q(t.a, "color")
 	};
 }
-function $a(e) {
-	return e == null ? null : $(e, "swatch");
+function go(e) {
+	return e == null ? null : Q(e, "swatch");
 }
-function eo(e) {
-	return typeof e != "string" && Ja("id"), e.toUpperCase();
+function _o(e) {
+	return typeof e != "string" && Z("id"), e.toUpperCase();
 }
-function to(e) {
-	let t = Ya(e, "stroke");
-	return t.tool !== "pen" && t.tool !== "marker" && Ja("tool"), {
-		id: eo(t.id),
+function vo(e) {
+	let t = fo(e, "stroke");
+	return t.tool !== "pen" && t.tool !== "marker" && Z("tool"), {
+		id: _o(t.id),
 		tool: t.tool,
-		color: Qa(t.color),
-		swatch: $a(t.swatch),
-		width: $(t.width, "width"),
-		points: Xa(t.points, "points").map((e) => {
-			let [t, n] = Za(e, "point");
+		color: ho(t.color),
+		swatch: go(t.swatch),
+		width: Q(t.width, "width"),
+		points: po(t.points, "points").map((e) => {
+			let [t, n] = mo(e, "point");
 			return {
 				x: t,
 				y: n
@@ -42346,44 +42561,68 @@ function to(e) {
 		})
 	};
 }
-function no(e) {
-	let t = Ya(e, "math item");
-	typeof t.latex != "string" && Ja("latex");
-	let [n, r] = Za(t.origin, "origin"), [i, a] = Za(t.size, "size");
+function yo(e) {
+	let t = fo(e, "math item");
+	typeof t.latex != "string" && Z("latex");
+	let [n, r] = mo(t.origin, "origin"), [i, a] = mo(t.size, "size");
 	return {
-		id: eo(t.id),
+		id: _o(t.id),
 		latex: t.latex,
 		origin: {
 			x: n,
 			y: r
 		},
-		fontSize: $(t.fontSize, "fontSize"),
+		fontSize: Q(t.fontSize, "fontSize"),
 		size: {
 			w: i,
 			h: a
 		},
-		color: Qa(t.color),
-		swatch: $a(t.swatch),
-		ink: Xa(t.ink, "ink").map(to)
+		color: ho(t.color),
+		swatch: go(t.swatch),
+		ink: po(t.ink, "ink").map(vo)
 	};
 }
-function ro(e) {
-	let t = Ya(e, "board");
-	return $(t.version, "version"), f.includes(t.background) || Ja("background"), {
+function bo(e) {
+	let t = fo(e, "embed");
+	typeof t.ref != "string" && Z("ref");
+	let [n, r] = mo(t.origin, "origin"), [i, a] = mo(t.size, "size"), o = t.scale === void 0 ? 1 : Q(t.scale, "scale");
+	return i > 0 && a > 0 && o > 0 || Z("size"), {
+		id: _o(t.id),
+		ref: t.ref,
+		title: typeof t.title == "string" ? t.title : "",
+		origin: {
+			x: n,
+			y: r
+		},
+		size: {
+			w: i,
+			h: a
+		},
+		scale: o,
+		ink: po(t.ink ?? [], "ink").map(vo),
+		data: t.data === void 0 || t.data === null ? null : fo(t.data, "data")
+	};
+}
+var xo = (e, t, n) => e == null ? [] : po(e, t).map(n);
+function So(e) {
+	let t = fo(e, "board");
+	return Q(t.version, "version"), f.includes(t.background) || Z("background"), {
 		version: 2,
-		strokes: Xa(t.strokes, "strokes").map(to),
-		math: t.math === void 0 || t.math === null ? [] : Xa(t.math, "math").map(no),
+		strokes: po(t.strokes, "strokes").map(vo),
+		math: xo(t.math, "math", yo),
+		embeds: xo(t.embeds, "embeds", bo),
 		background: t.background
 	};
 }
-function io(e) {
-	let t = Ya(e, "fragment");
+function Co(e) {
+	let t = fo(e, "fragment");
 	return {
-		strokes: Xa(t.strokes ?? [], "strokes").map(to),
-		math: Xa(t.math ?? [], "math").map(no)
+		strokes: xo(t.strokes, "strokes", vo),
+		math: xo(t.math, "math", yo),
+		embeds: xo(t.embeds, "embeds", bo)
 	};
 }
-function ao(e) {
+function wo(e) {
 	let t = {
 		color: { ...e.color },
 		id: e.id,
@@ -42393,82 +42632,203 @@ function ao(e) {
 	};
 	return e.swatch !== null && (t.swatch = e.swatch), t;
 }
-function oo(e) {
+function To(e) {
 	let t = {
 		color: { ...e.color },
 		fontSize: e.fontSize,
 		id: e.id,
-		ink: e.ink.map(ao),
+		ink: e.ink.map(wo),
 		latex: e.latex,
 		origin: [e.origin.x, e.origin.y],
 		size: [e.size.w, e.size.h]
 	};
 	return e.swatch !== null && (t.swatch = e.swatch), t;
 }
-function so(e) {
-	return {
+function Eo(e) {
+	let t = {
+		id: e.id,
+		ink: e.ink.map(wo),
+		origin: [e.origin.x, e.origin.y],
+		ref: e.ref,
+		scale: e.scale,
+		size: [e.size.w, e.size.h],
+		title: e.title
+	};
+	return e.data !== null && (t.data = e.data), t;
+}
+function Do(e) {
+	let t = {
 		background: e.background,
-		math: e.math.map(oo),
-		strokes: e.strokes.map(ao),
+		math: e.math.map(To),
+		strokes: e.strokes.map(wo),
 		version: 2
 	};
+	return e.embeds.length > 0 && (t.embeds = e.embeds.map(Eo)), t;
 }
-function co(e) {
-	return {
-		math: e.math.map(oo),
-		strokes: e.strokes.map(ao)
+function Oo(e) {
+	let t = {
+		math: e.math.map(To),
+		strokes: e.strokes.map(wo)
 	};
+	return e.embeds.length > 0 && (t.embeds = e.embeds.map(Eo)), t;
 }
 // src/canvas/clipboard.ts
-var lo = "application/x-sketcher-fragment", uo = "sketcher-fragment", fo = null;
-function po(e, t, n) {
-	fo = e;
-	let r = JSON.stringify(co(e)), i = n ?? JSON.stringify({
-		type: uo,
-		fragment: co(e)
+var ko = "application/x-sketcher-fragment", Ao = "sketcher-fragment", jo = null;
+function Mo(e, t, n) {
+	jo = e;
+	let r = JSON.stringify(Oo(e)), i = n ?? JSON.stringify({
+		type: Ao,
+		fragment: Oo(e)
 	});
-	t ? (t.setData(lo, r), t.setData("text/plain", i)) : navigator.clipboard?.writeText(i).catch(() => {});
+	t ? (t.setData(ko, r), t.setData("text/plain", i)) : navigator.clipboard?.writeText(i).catch(() => {});
 }
-function mo(e) {
+function No(e) {
 	if (e) {
 		try {
-			let t = e.getData(lo);
-			if (t) return io(JSON.parse(t));
+			let t = e.getData(ko);
+			if (t) return Co(JSON.parse(t));
 		} catch {}
 		try {
 			let t = JSON.parse(e.getData("text/plain"));
-			if (t?.type === uo) return io(t.fragment);
+			if (t?.type === Ao) return Co(t.fragment);
 		} catch {}
-		if (fo && fo.strokes.length === 0 && e.getData("text/plain") === fo.math.map((e) => e.latex).join("\n")) return fo;
+		if (jo && jo.strokes.length === 0 && jo.embeds.length === 0 && e.getData("text/plain") === jo.math.map((e) => e.latex).join("\n")) return jo;
 		if (e.types.length > 0) return null;
 	}
-	return fo;
+	return jo;
 }
-function ho(e) {
+function Po(e) {
 	let t = e.then((e) => {
 		if (!e) throw Error("Nothing to copy");
 		return e;
 	});
 	return navigator.clipboard.write([new ClipboardItem({ "image/png": t })]);
 }
+// src/canvas/embedLayer.ts
+var Fo = { h: 72 }, Io = {
+	w: 960,
+	h: 1600
+}, Lo = class {
+	mount;
+	events;
+	el;
+	plane;
+	cards = /* @__PURE__ */ new Map();
+	active = null;
+	constructor(e, t) {
+		this.mount = e, this.events = t, this.plane = K("div", { class: "sk-embed-plane" }), this.el = K("div", { class: "sk-embeds" }, [this.plane]);
+	}
+	deactivate() {
+		this.active &&= (this.cards.get(this.active)?.el.classList.remove("sk-active"), null);
+	}
+	owns(e) {
+		return e.composedPath().some((e) => e instanceof Node && e !== this.el && this.el.contains(e));
+	}
+	sync(e, t, n) {
+		this.plane.style.transform = `translate(${t.offset.x}px, ${t.offset.y}px) scale(${t.scale})`;
+		let r = /* @__PURE__ */ new Set();
+		for (let [t, i] of e.entries()) {
+			r.add(i.id);
+			let e = this.cards.get(i.id);
+			e && e.item.ref !== i.ref && (this.remove(e), e = void 0), e || (e = this.create(i), this.cards.set(i.id, e), this.plane.append(e.el));
+			let a = e.item.size.w !== i.size.w || e.item.size.h !== i.size.h;
+			e.item.title === i.title && e.title.textContent || (e.title.textContent = i.title || i.ref), e.item = i;
+			let o = n.frame(i), s = e.el.style;
+			s.left = `${o.x}px`, s.top = `${o.y}px`, s.width = `${i.size.w}px`, s.height = `${i.size.h}px`, s.transform = o.scale === 1 ? "" : `scale(${o.scale})`, e.el.classList.toggle("sk-selected", n.selected.has(i.id)), e.content.inert = !n.interactive, s.zIndex = String(t), a && this.checkFit(e);
+		}
+		for (let [e, t] of this.cards) r.has(e) || this.remove(t);
+	}
+	destroy() {
+		for (let e of this.cards.values()) this.remove(e);
+	}
+	create(e) {
+		let t = K("span", { class: "sk-embed-title" }), n = K("div", { class: "sk-embed-body" }), r = K("div", { class: "sk-embed-content" }, [n]), i = K("div", {
+			class: "sk-embed",
+			"data-ref": e.ref
+		}, [K("div", {
+			class: "sk-embed-header",
+			style: "height:24px"
+		}, [t]), r]);
+		for (let e of [
+			"keydown",
+			"keyup",
+			"copy",
+			"cut",
+			"paste"
+		]) i.addEventListener(e, (e) => e.stopPropagation());
+		r.addEventListener("pointerdown", (t) => {
+			t.stopPropagation(), this.active !== e.id && (this.deactivate(), this.active = e.id, i.classList.add("sk-active"));
+		}), i.addEventListener("wheel", (e) => {
+			(e.ctrlKey || e.metaKey || this.active !== this.idOf(i)) && (e.stopPropagation(), this.events.wheel(e));
+		}, { passive: !1 }), this.mount || n.append(K("div", { class: "sk-embed-placeholder" }, [e.ref]));
+		let a = {
+			el: i,
+			title: t,
+			content: r,
+			body: n,
+			item: e,
+			cleanup: void 0,
+			observer: new ResizeObserver(() => this.checkFit(a))
+		};
+		return a.cleanup = this.mount?.(e, n), a.observer.observe(n), a;
+	}
+	idOf(e) {
+		for (let [t, n] of this.cards) if (n.el === e) return t;
+		return null;
+	}
+	checkFit(e) {
+		if (!e.el.isConnected || this.cards.get(e.item.id) !== e) return;
+		let t = e.body.offsetHeight;
+		if (t === 0) return;
+		let { size: n } = e.item, r = Math.min(Io.h, Math.max(Fo.h, 24 + t + 2)), i = Ro(e.body), a = i > 1 ? Math.max(n.w, Math.min(Io.w, Math.ceil(n.w + i))) : n.w;
+		(Math.abs(r - n.h) > 1 || a !== n.w) && this.events.fit(e.item.id, {
+			w: a,
+			h: r
+		});
+	}
+	remove(e) {
+		e.observer.disconnect();
+		try {
+			e.cleanup?.();
+		} catch (e) {
+			console.error("Sketcher: an embed's cleanup failed", e);
+		}
+		e.el.remove(), this.active === e.item.id && (this.active = null), this.cards.get(e.item.id) === e && this.cards.delete(e.item.id);
+	}
+};
+function Ro(e) {
+	let t = e.scrollWidth - e.clientWidth, n = (e) => {
+		if (!(e instanceof SVGElement || e instanceof HTMLCanvasElement)) {
+			if (e.clientWidth > 0 && (t = Math.max(t, e.scrollWidth - e.clientWidth)), e.shadowRoot) for (let t of e.shadowRoot.children) n(t);
+			for (let t of e.children) n(t);
+		}
+	};
+	for (let t of e.children) n(t);
+	return t;
+}
+function zo(e) {
+	let t = new Path2D();
+	for (let n of e) t.rect(n.x, n.y, n.w, n.h);
+	return t;
+}
 // src/canvas/tools.ts
-var go = [
+var Bo = [
 	1.5,
 	3,
 	6
-], _o = [
+], Vo = [
 	10,
 	20,
 	36
-], vo = 1.5, yo = class {
+], Ho = 1.5, Uo = class {
 	tool = "pen";
 	widthIndex = 1;
 	swatch = 0;
 	get screenWidth() {
 		switch (this.tool) {
-			case "marker": return _o[this.widthIndex];
+			case "marker": return Vo[this.widthIndex];
 			case "eraser": return 20;
-			default: return go[this.widthIndex];
+			default: return Bo[this.widthIndex];
 		}
 	}
 	adjustWidth(e) {
@@ -42477,7 +42837,7 @@ var go = [
 	selectSwatch(e) {
 		this.swatch = e, (this.tool === "eraser" || this.tool === "select") && (this.tool = "pen");
 	}
-}, bo = class {
+}, Wo = class {
 	limit;
 	undos = [];
 	redos = [];
@@ -42519,37 +42879,41 @@ var go = [
 	clear() {
 		this.undos = [], this.redos = [];
 	}
-}, xo = {
+}, Go = {
 	s: 1,
 	tx: 0,
 	ty: 0
-}, So = (e, t) => ({
+}, Ko = (e, t) => ({
 	x: e.x * t.s + t.tx,
 	y: e.y * t.s + t.ty,
 	w: e.w * t.s,
 	h: e.h * t.s
-}), Co = {
+}), $ = {
 	r: 0,
 	g: .478,
 	b: 1,
 	a: 1
-}, wo = 5, To = 400, Eo = class {
+}, qo = 5, Jo = 400, Yo = class {
 	options;
 	root;
 	canvas;
 	ctx;
+	overlay;
+	octx;
+	embeds;
+	askPrompt;
 	palette;
 	selectionBar;
 	menu;
 	editor;
-	toast = new Ua();
+	toast = new oo();
 	cleanups = [];
 	drawing;
-	viewport = new ye();
+	viewport = new Ae();
 	appearance;
 	theme;
-	tools = new yo();
-	history = new bo();
+	tools = new Uo();
+	history = new Wo();
 	selection = /* @__PURE__ */ new Set();
 	erased = /* @__PURE__ */ new Set();
 	showsInk = !0;
@@ -42570,14 +42934,20 @@ var go = [
 	didInitialFit = !1;
 	frame = 0;
 	constructor(e, t = {}) {
-		this.options = t, this.drawing = t.drawing ?? g(), this.appearance = t.appearance ?? "system", this.theme = this.resolveTheme(), this.root = J("div", {
+		this.options = t, this.drawing = t.drawing ?? g(), this.appearance = t.appearance ?? "system", this.theme = this.resolveTheme(), this.root = K("div", {
 			class: "sk-root",
 			tabindex: "0",
 			"data-lm-suppress-shortcuts": "true",
 			"data-p-suppress-shortcuts": "true"
 		});
-		let n = J("style", {}, [Wa]);
-		this.canvas = J("canvas", { class: "sk-canvas" }), this.ctx = this.canvas.getContext("2d"), this.palette = new Va({
+		let n = K("style", {}, [so]);
+		this.canvas = K("canvas", { class: "sk-canvas" }), this.ctx = this.canvas.getContext("2d"), this.overlay = K("canvas", { class: "sk-overlay" }), this.octx = this.overlay.getContext("2d"), this.embeds = new Lo(t.mountEmbed, {
+			fit: (e, t) => this.updateEmbed(e, { size: t }, {
+				undoable: !1,
+				name: "Fit Embed"
+			}),
+			wheel: (e) => this.wheel(e)
+		}), this.palette = new io({
 			setTool: (e) => this.setTool(e),
 			setWidth: (e) => {
 				this.tools.widthIndex = e, this.toolsChanged();
@@ -42593,22 +42963,32 @@ var go = [
 			},
 			undo: () => this.undo(),
 			redo: () => this.redo()
-		}), this.selectionBar = new Ha({
+		}), this.selectionBar = new ao({
+			ask: () => this.openAsk(),
 			convert: () => void this.convertToLatex(),
 			edit: () => this.editLatex(),
 			revert: () => this.revertToInk(),
 			copyLatex: () => this.copyLatex(),
 			delete: () => this.deleteSelection()
-		}), this.menu = new La(this.root), this.editor = new Ia(this.root, {
+		}), this.menu = new eo(this.root), this.editor = new $a(this.root, {
 			commit: (e) => this.commitLatexEdit(e),
 			cancel: () => this.closeEditor()
-		}), this.root.append(n, this.canvas, this.palette.el, this.selectionBar.el, this.editor.el, this.menu.el, this.toast.el), e.append(this.root), this.listen(), this.toolsChanged();
+		}), this.askPrompt = new Za(this.root, {
+			submit: (e) => {
+				this.closeAsk(), this.ask(e);
+			},
+			cancel: () => this.closeAsk()
+		}), this.root.append(n, this.canvas, this.embeds.el, this.overlay, this.palette.el, this.selectionBar.el, this.editor.el, this.askPrompt.el, this.menu.el, this.toast.el), e.append(this.root), this.listen(), this.toolsChanged();
 	}
 	getDrawing() {
 		return this.drawing;
 	}
 	getSelection() {
 		return this.selection;
+	}
+	setSelection(e) {
+		let t = this.selectableIDs;
+		this.tools.tool = "select", this.selection = new Set([...e].filter((e) => t.has(e))), this.toolsChanged();
 	}
 	getViewport() {
 		return this.viewport;
@@ -42640,7 +43020,7 @@ var go = [
 		e && this.applyHistory(e.drawing, `Redo ${e.name}`);
 	}
 	zoomToFit() {
-		this.viewport = ye.fitting(y(this.drawing), this.size), this.requestRender();
+		this.viewport = Ae.fitting(b(this.drawing), this.size), this.requestRender();
 	}
 	zoomToActualSize() {
 		this.viewport = this.viewport.zoomedTo(1, this.viewCenter), this.requestRender();
@@ -42649,34 +43029,35 @@ var go = [
 		this.viewport = this.viewport.zoomed(e, this.viewCenter), this.requestRender();
 	}
 	selectAll() {
-		this.tools.tool = "select", this.selection = /* @__PURE__ */ new Set([...this.visibleStrokes.map((e) => e.id), ...this.visibleMath.map((e) => e.id)]), this.toolsChanged();
+		this.tools.tool = "select", this.selection = this.selectableIDs, this.toolsChanged();
 	}
 	clearCanvas() {
-		b(this.drawing) || (this.selection.clear(), this.commit({
+		x(this.drawing) || (this.selection.clear(), this.commit({
 			...this.drawing,
 			strokes: [],
-			math: []
+			math: [],
+			embeds: []
 		}, "Clear Canvas"));
 	}
 	deleteSelection() {
 		if (this.selection.size === 0) return;
-		let e = k(this.drawing, this.selection);
+		let e = te(this.drawing, this.selection);
 		this.selection.clear(), this.commit(e, "Delete");
 	}
 	imagePNG() {
-		return Oa(this.exportDrawing, this.theme);
+		return Va(this.exportDrawing, this.theme);
 	}
 	async exportPNG() {
-		let e = await Oa(this.drawing, this.theme);
+		let e = await Va(this.drawing, this.theme);
 		if (!e) return;
 		let t = URL.createObjectURL(e);
-		J("a", {
+		K("a", {
 			href: t,
 			download: `${this.options.fileName ?? "Sketch"}.png`
 		}).click(), setTimeout(() => URL.revokeObjectURL(t), 1e4);
 	}
 	copyAsImage() {
-		ho(this.imagePNG()).catch(() => {});
+		Po(this.imagePNG()).catch(() => {});
 	}
 	setLayerVisibility({ ink: e = this.showsInk, math: t = this.showsMath }) {
 		this.showsInk = e, this.showsMath = t, this.pruneSelection(), this.toolsChanged();
@@ -42687,46 +43068,178 @@ var go = [
 			math: this.showsMath
 		};
 	}
+	getEmbeds() {
+		return this.drawing.embeds;
+	}
+	insertEmbed(e, { origin: t, size: n = {
+		w: 480,
+		h: 320
+	}, select: r = !0 } = {}) {
+		let i = t ?? (() => {
+			let e = this.viewport.toCanvas(this.viewCenter);
+			return {
+				x: e.x - n.w / 2,
+				y: e.y - n.h / 2
+			};
+		})(), { drawing: a, id: o } = se(this.drawing, /* @__PURE__ */ new Set(), i, n, e);
+		return r && (this.tools.tool = "select", this.selection = /* @__PURE__ */ new Set([o])), this.commit(a, "Insert"), o;
+	}
+	updateEmbed(e, t, { undoable: n = !0, name: r = "Change" } = {}) {
+		if (!this.drawing.embeds.some((t) => t.id === e)) return;
+		let i = ue(this.drawing, e, t);
+		n ? this.commit(i, r) : (this.drawing = i, this.toolsChanged(), this.options.onChange?.(i, r));
+	}
+	openAsk() {
+		if (!this.options.ask || this.selection.size === 0) return;
+		let e = this.selectionBounds;
+		if (!e) return;
+		let t = this.selectedEmbeds;
+		if (t.length > 1) {
+			this.toast.show("Select one card to change, or some handwriting to turn into a card. Claude sees the rest of the board.");
+			return;
+		}
+		let n = t.length === 1 ? `How should “${t[0].title || t[0].ref}” change?` : "What should this become?";
+		this.menu.close(), this.closeEditor(), this.askPrompt.open(n, this.viewport.rectToView(e)), this.requestRender();
+	}
+	closeAsk() {
+		this.askPrompt.isOpen && (this.askPrompt.close(), this.root.focus({ preventScroll: !0 }), this.requestRender());
+	}
+	async ask(e) {
+		let t = this.options.ask;
+		if (!t) {
+			this.toast.show("Asking Claude needs a host that can run it.");
+			return;
+		}
+		let n = new Set(this.selection);
+		if (n.size === 0) return;
+		let r = ne(this.drawing, n);
+		if (r.embeds.length > 1) return;
+		let i = k(this.drawing, n), a = b({
+			strokes: r.strokes,
+			math: r.math
+		}) ?? i, o = r.embeds.length === 1 ? r.embeds[0] : null, s = o ? {
+			w: Math.round(o.size.w),
+			h: Math.round(o.size.h - 24)
+		} : {
+			w: Math.round(Math.min(960, Math.max(320, a.w))),
+			h: Math.round(Math.min(800, Math.max(200, a.h)))
+		};
+		await this.runPending(n, e || "Reading the sketch…", async (o) => {
+			let c = Math.min(2, Math.max(.5, 1600 / Math.max(i.w, i.h, 1))), l = await Va({
+				...g("plain"),
+				...r
+			}, Oe.light, c, 24);
+			if (!l) return null;
+			let u = {
+				...g("plain"),
+				strokes: this.drawing.strokes,
+				math: this.drawing.math,
+				embeds: this.drawing.embeds
+			}, d = b(u) ?? i, f = Math.min(1.5, Math.max(.25, 1600 / Math.max(d.w, d.h, 1))), p = await Va(u, Oe.light, f, 32, i);
+			if (!p) return null;
+			let m = await t({
+				prompt: e,
+				png: await $o(l),
+				context: await $o(p),
+				arrows: ce(this.drawing, n),
+				bounds: i,
+				size: s,
+				strokes: r.strokes,
+				math: r.math,
+				embeds: r.embeds,
+				signal: o
+			});
+			return o.aborted ? null : () => {
+				let e = new Set(r.strokes.map((e) => e.id)), t = (e) => (m.kind === "none" ? [] : m.updates ?? []).reduce((e, t) => e.embeds.some((e) => e.id === t.id) ? ue(e, t.id, { data: t.data }) : e, e);
+				switch (m.kind) {
+					case "none":
+						m.message && this.toast.show(m.message);
+						return;
+					case "insert": {
+						let n = r.strokes.length > 0 || r.math.length > 0 ? {
+							x: a.x,
+							y: a.y
+						} : {
+							x: i.x + i.w + 32,
+							y: i.y
+						}, { drawing: o, id: c } = se(this.drawing, e, n, s, {
+							ref: m.ref,
+							title: m.title,
+							data: m.data
+						});
+						this.tools.tool === "select" && (this.selection = /* @__PURE__ */ new Set([c])), this.commit(t(o), "Ask Claude");
+						return;
+					}
+					case "update": {
+						if (!this.drawing.embeds.some((e) => e.id === m.id)) {
+							this.toast.show("That item was removed while Claude was working on it.");
+							return;
+						}
+						let n = {};
+						m.ref !== void 0 && (n.ref = m.ref), m.title !== void 0 && (n.title = m.title), m.data !== void 0 && (n.data = m.data), this.tools.tool === "select" && (this.selection = /* @__PURE__ */ new Set([m.id])), this.commit(t(le(this.drawing, m.id, e, n)), "Refine with Claude");
+						return;
+					}
+				}
+			};
+		}) ? this.askPrompt.forget() : this.askPrompt.remember(e);
+	}
+	cancelPending() {
+		let e = [...this.pending.entries()].reverse().find(([, e]) => e.abort);
+		return e ? (e[1].abort.abort(), this.pending.delete(e[0]), this.toast.show("Cancelled.", 1500), this.requestRender(), !0) : !1;
+	}
 	get selectedStrokeIDs() {
 		return new Set(this.drawing.strokes.filter((e) => this.selection.has(e.id)).map((e) => e.id));
 	}
 	get selectedMath() {
 		return this.drawing.math.filter((e) => this.selection.has(e.id));
 	}
+	get selectedEmbeds() {
+		return this.drawing.embeds.filter((e) => this.selection.has(e.id));
+	}
 	get isConverting() {
 		return this.pending.size > 0;
 	}
 	async convertToLatex() {
 		let e = this.selectedStrokeIDs;
-		if (e.size === 0 || [...this.pending.values()].some((t) => [...e].some((e) => t.has(e)))) return;
+		if (e.size === 0) return;
 		let t = this.options.recognize;
 		if (!t) {
-			this.toast.show(new q("unavailable").message);
+			this.toast.show(new G("unavailable").message);
 			return;
 		}
-		let n = this.drawing.strokes.filter((t) => e.has(t.id)), r = y({
-			strokes: n,
-			math: []
-		}), i = Math.min(2, Math.max(.5, 1600 / Math.max(r.w, r.h, 1))), a = await Oa({
-			...g("plain"),
-			strokes: n
-		}, _e.light, i, 24);
-		if (!a) return;
-		let o = h();
-		this.pending.set(o, e), this.selection.clear(), this.animatePending(), this.toolsChanged();
+		let n = this.drawing.strokes.filter((t) => e.has(t.id));
+		await this.runPending(e, null, async () => {
+			let r = b({
+				strokes: n,
+				math: []
+			}), i = Math.min(2, Math.max(.5, 1600 / Math.max(r.w, r.h, 1))), a = await Va({
+				...g("plain"),
+				strokes: n
+			}, Oe.light, i, 24);
+			if (!a) return null;
+			let o = await qa(await $o(a), t, ha);
+			return () => {
+				let { fontSize: t, frame: n } = Ca(o, k(this.drawing, e)), r = ie(this.drawing, e, o, t, n);
+				r && (this.tools.tool === "select" && (this.selection = /* @__PURE__ */ new Set([r.id])), this.commit(r.drawing, "Convert to LaTeX"));
+			};
+		}, "Couldn't convert to LaTeX.");
+	}
+	async runPending(e, t, n, r = "Couldn't ask Claude.") {
+		if ([...this.pending.values()].some((t) => [...e].some((e) => t.ids.has(e)))) return !1;
+		let i = new Set(this.drawing.strokes.filter((t) => e.has(t.id)).map((e) => e.id)), a = h(), o = t === null ? null : new AbortController();
+		this.pending.set(a, {
+			ids: e,
+			label: t,
+			abort: o
+		}), this.selection.clear(), this.animatePending(), this.toolsChanged();
+		let s = o?.signal ?? new AbortController().signal, c = new Promise((e) => s.addEventListener("abort", () => e(null), { once: !0 }));
 		try {
-			let n = await Na(await Ao(a), t, ra);
-			if (this.drawing.strokes.filter((t) => e.has(t.id)).length !== e.size) {
-				this.toast.show("Some of the handwriting was erased while Claude read it, so nothing was converted.");
-				return;
-			}
-			let { fontSize: r, frame: i } = da(n, E(this.drawing, e)), o = te(this.drawing, e, n, r, i);
-			if (!o) return;
-			this.tools.tool === "select" && (this.selection = /* @__PURE__ */ new Set([o.id])), this.commit(o.drawing, "Convert to LaTeX");
+			let e = await Promise.race([n(s), c]);
+			return !e || s.aborted ? !1 : this.drawing.strokes.filter((e) => i.has(e.id)).length === i.size ? (e(), !0) : (this.toast.show("Some of the handwriting was erased while Claude read it, so nothing changed."), !1);
 		} catch (e) {
-			this.toast.show(`Couldn't convert to LaTeX. ${e instanceof Error ? e.message : String(e)}`.trim());
+			return o?.signal.aborted || this.toast.show(`${r} ${e instanceof Error ? e.message : String(e)}`.trim()), !1;
 		} finally {
-			this.pending.delete(o), this.requestRender();
+			this.pending.delete(a), this.requestRender();
 		}
 	}
 	editLatex(e) {
@@ -42737,7 +43250,7 @@ var go = [
 		let t = this.editor.id;
 		this.closeEditor();
 		let n = this.drawing.math.find((e) => e.id === t), r = e.trim();
-		n && r && r !== n.latex && this.commit(re(this.drawing, n.id, r, ua(r, n.fontSize)), "Edit LaTeX");
+		n && r && r !== n.latex && this.commit(oe(this.drawing, n.id, r, Sa(r, n.fontSize)), "Edit LaTeX");
 	}
 	closeEditor() {
 		this.editor.isOpen && (this.editor.close(), this.root.focus({ preventScroll: !0 }));
@@ -42745,7 +43258,14 @@ var go = [
 	revertToInk() {
 		let e = this.drawing, t = /* @__PURE__ */ new Set();
 		for (let n of this.selectedMath) {
-			let r = ne(e, n.id);
+			let r = ae(e, n.id);
+			if (r) {
+				e = r.drawing;
+				for (let e of r.ids) t.add(e);
+			}
+		}
+		for (let n of this.selectedEmbeds) {
+			let r = de(e, n.id);
 			if (r) {
 				e = r.drawing;
 				for (let e of r.ids) t.add(e);
@@ -42766,6 +43286,8 @@ var go = [
 	}
 	destroy() {
 		cancelAnimationFrame(this.frame), cancelAnimationFrame(this.pendingFrame);
+		for (let e of this.pending.values()) e.abort?.abort();
+		this.embeds.destroy();
 		for (let e of this.cleanups) e();
 		this.root.remove();
 	}
@@ -42781,17 +43303,24 @@ var go = [
 	get visibleMath() {
 		return this.showsMath ? this.drawing.math : [];
 	}
+	get selectableIDs() {
+		return /* @__PURE__ */ new Set([
+			...this.visibleStrokes.map((e) => e.id),
+			...this.visibleMath.map((e) => e.id),
+			...this.drawing.embeds.map((e) => e.id)
+		]);
+	}
 	get selectionBounds() {
-		return E(this.drawing, this.selection);
+		return k(this.drawing, this.selection);
 	}
 	get exportDrawing() {
 		return this.selection.size === 0 ? this.drawing : {
 			...this.drawing,
-			...A(this.drawing, this.selection)
+			...ne(this.drawing, this.selection)
 		};
 	}
 	resolveTheme() {
-		return _e.of(this.appearance === "system" ? Ga() : this.appearance === "dark");
+		return Oe.of(this.appearance === "system" ? co() : this.appearance === "dark");
 	}
 	themeChanged() {
 		let e = this.resolveTheme();
@@ -42805,11 +43334,11 @@ var go = [
 	}
 	pruneSelection() {
 		if (this.selection.size === 0) return;
-		let e = /* @__PURE__ */ new Set([...this.visibleStrokes.map((e) => e.id), ...this.visibleMath.map((e) => e.id)]);
+		let e = this.selectableIDs;
 		for (let t of this.selection) e.has(t) || this.selection.delete(t);
 	}
 	toolsChanged() {
-		this.root.classList.toggle("sk-dark", this.theme.isDark), this.palette.update({
+		this.root.classList.toggle("sk-dark", this.theme.isDark), this.root.dataset.tool = this.tools.tool, this.palette.update({
 			tool: this.tools.tool,
 			widthIndex: this.tools.widthIndex,
 			swatch: this.tools.swatch,
@@ -42840,7 +43369,7 @@ var go = [
 			document.addEventListener(e, n), this.cleanups.push(() => document.removeEventListener(e, n));
 		}
 		let n = new ResizeObserver(() => this.resized());
-		n.observe(this.root), this.cleanups.push(() => n.disconnect()), this.cleanups.push(Ka(() => this.themeChanged())), this.cleanups.push(ma(() => this.requestRender()));
+		n.observe(this.root), this.cleanups.push(() => n.disconnect()), this.cleanups.push(lo(() => this.themeChanged())), this.cleanups.push(Ea(() => this.requestRender()));
 	}
 	get hasFocus() {
 		let e = this.root.getRootNode().activeElement;
@@ -42851,7 +43380,7 @@ var go = [
 		(e !== this.size.w || t !== this.size.h) && (this.size = {
 			w: e,
 			h: t
-		}, !this.didInitialFit && e > 0 && t > 0 && (this.didInitialFit = !0, b(this.drawing) || (this.viewport = ye.fitting(y(this.drawing), this.size))), this.render());
+		}, !this.didInitialFit && e > 0 && t > 0 && (this.didInitialFit = !0, x(this.drawing) || (this.viewport = Ae.fitting(b(this.drawing), this.size))), this.render());
 	}
 	viewPoint(e) {
 		let t = this.canvas.getBoundingClientRect();
@@ -42861,7 +43390,7 @@ var go = [
 		};
 	}
 	pointerDown(e) {
-		this.menu.close(), this.closeEditor(), this.root.focus({ preventScroll: !0 });
+		this.menu.close(), this.closeEditor(), this.closeAsk(), this.embeds.deactivate(), this.root.focus({ preventScroll: !0 });
 		let t = this.viewPoint(e);
 		if (this.hover = t, e.pointerType === "touch") {
 			if (this.touches.set(e.pointerId, t), this.touches.size === 2) {
@@ -42911,7 +43440,7 @@ var go = [
 				}, this.erase(n, n);
 				break;
 			case "select": {
-				let r = performance.now(), i = !!this.lastDown && r - this.lastDown.time < To && d(this.lastDown.p, t) < 5;
+				let r = performance.now(), i = !!this.lastDown && r - this.lastDown.time < Jo && d(this.lastDown.p, t) < 5;
 				this.lastDown = i ? null : {
 					time: r,
 					p: t
@@ -42939,7 +43468,7 @@ var go = [
 			this.viewport = this.viewport.panned(t.x - n.last.x, t.y - n.last.y), n.last = t, this.requestRender();
 			return;
 		}
-		let r = e.getCoalescedEvents?.() ?? [], i = (r.length > 0 ? r : [e]).map((e) => this.viewport.toCanvas(this.viewPoint(e))), a = vo / this.viewport.scale;
+		let r = e.getCoalescedEvents?.() ?? [], i = (r.length > 0 ? r : [e]).map((e) => this.viewport.toCanvas(this.viewPoint(e))), a = Ho / this.viewport.scale;
 		for (let e of i) switch (n.kind) {
 			case "stroke": {
 				let t = n.stroke.points;
@@ -42988,21 +43517,25 @@ var go = [
 			}
 			case "erase": {
 				let e = this.erased;
-				this.erased = /* @__PURE__ */ new Set(), e.size > 0 && this.commit(k(this.drawing, e), "Erase");
+				this.erased = /* @__PURE__ */ new Set(), e.size > 0 && this.commit(te(this.drawing, e), "Erase");
 				break;
 			}
 			case "lasso": {
 				let e = n(t.points);
-				Math.max(e.w, e.h) * this.viewport.scale > 4 && (this.selection = /* @__PURE__ */ new Set([...ue(t.points, this.visibleStrokes), ...de(t.points, this.visibleMath)]));
+				Math.max(e.w, e.h) * this.viewport.scale > 4 && (this.selection = /* @__PURE__ */ new Set([
+					...ye(t.points, this.visibleStrokes),
+					...be(t.points, this.visibleMath),
+					...Ce(t.points, this.drawing.embeds)
+				]));
 				break;
 			}
 			case "move":
-				Math.hypot(t.offset.x, t.offset.y) > .01 && this.commit(D(this.drawing, this.selection, {
+				Math.hypot(t.offset.x, t.offset.y) > .01 && this.commit(A(this.drawing, this.selection, {
 					dx: t.offset.x,
 					dy: t.offset.y
 				}), "Move");
 				break;
-			case "scale": Math.abs(t.factor - 1) > .001 && this.commit(O(this.drawing, this.selection, t.factor, t.anchor), "Resize");
+			case "scale": Math.abs(t.factor - 1) > .001 && this.commit(ee(this.drawing, this.selection, t.factor, t.anchor), "Resize");
 		}
 		this.requestRender();
 	}
@@ -43024,13 +43557,13 @@ var go = [
 	}
 	erase(e, t) {
 		let n = 10 / this.viewport.scale, r = this.visibleStrokes.filter((e) => !this.erased.has(e.id)), i = this.visibleMath.filter((e) => !this.erased.has(e.id));
-		for (let i of se(r, e, t, n)) this.erased.add(i);
-		for (let r of pe(i, e, t, n)) this.erased.add(r);
+		for (let i of ge(r, e, t, n)) this.erased.add(i);
+		for (let r of Se(i, e, t, n)) this.erased.add(r);
 	}
 	get resizeHandleCenter() {
 		let e = this.selectionBounds;
 		if (!e || this.tools.tool !== "select") return null;
-		let t = i(this.viewport.rectToView(So(e, this.previewTransform)), 6);
+		let t = i(this.viewport.rectToView(Ko(e, this.previewTransform)), 6);
 		return {
 			x: t.x + t.w,
 			y: t.y + t.h
@@ -43054,13 +43587,19 @@ var go = [
 				return;
 			}
 		}
-		let s = fe(t, this.visibleMath, r);
-		if (n && s) {
-			this.editLatex(s);
+		let s = we(t, this.drawing.embeds, r);
+		if (s && n) {
+			let e = this.drawing.embeds.find((e) => e.id === s.id);
+			this.selection = /* @__PURE__ */ new Set([e.id]), this.options.onEmbedOpen?.(e);
 			return;
 		}
-		let c = this.selectionBounds;
-		c && this.selection.size > 0 && o(i(c, 8 / this.viewport.scale), t) ? this.gesture = {
+		let c = s?.id ?? xe(t, this.visibleMath, r);
+		if (n && c) {
+			this.editLatex(c);
+			return;
+		}
+		let l = this.selectionBounds;
+		l && this.selection.size > 0 && o(i(l, 8 / this.viewport.scale), t) ? this.gesture = {
 			kind: "move",
 			pointerId: e,
 			anchor: t,
@@ -43068,7 +43607,7 @@ var go = [
 				x: 0,
 				y: 0
 			}
-		} : s ? (this.selection = /* @__PURE__ */ new Set([s]), this.gesture = {
+		} : c ? (this.selection = /* @__PURE__ */ new Set([c]), this.gesture = {
 			kind: "move",
 			pointerId: e,
 			anchor: t,
@@ -43092,20 +43631,20 @@ var go = [
 			s: e.factor,
 			tx: e.anchor.x * (1 - e.factor),
 			ty: e.anchor.y * (1 - e.factor)
-		} : xo;
+		} : Go;
 	}
 	copy(e, t) {
 		if (this.selection.size === 0) return;
-		let n = A(this.drawing, this.selection);
-		if (po(n, t, n.strokes.length === 0 ? n.math.map((e) => e.latex).join("\n") : void 0), e === "cut") {
-			let e = k(this.drawing, this.selection);
+		let n = ne(this.drawing, this.selection);
+		if (Mo(n, t, n.strokes.length === 0 && n.embeds.length === 0 ? n.math.map((e) => e.latex).join("\n") : void 0), e === "cut") {
+			let e = te(this.drawing, this.selection);
 			this.selection.clear(), this.commit(e, "Cut");
 		}
 	}
 	paste(e) {
-		let t = mo(e);
-		if (!t || t.strokes.length === 0 && t.math.length === 0) return;
-		let n = y(t), r = {
+		let t = No(e);
+		if (!t || t.strokes.length === 0 && t.math.length === 0 && t.embeds.length === 0) return;
+		let n = b(t), r = {
 			dx: 16 / this.viewport.scale,
 			dy: 16 / this.viewport.scale
 		};
@@ -43116,7 +43655,7 @@ var go = [
 				dy: e.y - t.y
 			};
 		}
-		let { drawing: i, ids: a } = ee(this.drawing, t, r);
+		let { drawing: i, ids: a } = re(this.drawing, t, r);
 		this.tools.tool = "select", this.selection = a, this.commit(i, "Paste");
 	}
 	wheel(e) {
@@ -43127,7 +43666,7 @@ var go = [
 	keyDown(e) {
 		if (e.target.closest("input, textarea, [contenteditable]")) return;
 		e.stopPropagation();
-		let t = Pa ? e.metaKey : e.ctrlKey, n = e.key.toLowerCase();
+		let t = Ja ? e.metaKey : e.ctrlKey, n = e.key.toLowerCase();
 		if (t && e.altKey && e.code === "KeyC") {
 			e.preventDefault(), this.copyLatex();
 			return;
@@ -43138,11 +43677,11 @@ var go = [
 		}
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		if (e.key === "Escape") {
-			this.menu.isOpen ? this.menu.close() : this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch" ? this.cancelGesture() : (this.selection.clear(), this.requestRender());
+			this.menu.isOpen ? this.menu.close() : this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch" ? this.cancelGesture() : this.selection.size > 0 ? (this.selection.clear(), this.requestRender()) : this.cancelPending();
 			return;
 		}
 		if (e.key === "Enter") {
-			this.selectedMath.length === 1 && this.selectedStrokeIDs.size === 0 && (e.preventDefault(), this.editLatex());
+			this.selectedMath.length === 1 && this.selection.size === 1 ? (e.preventDefault(), this.editLatex()) : this.selectedEmbeds.length === 1 && this.options.ask && (e.preventDefault(), this.openAsk());
 			return;
 		}
 		if (e.key === "Backspace" || e.key === "Delete") {
@@ -43170,7 +43709,7 @@ var go = [
 	modKey(e, t) {
 		switch (e) {
 			case "z": return t.shiftKey ? this.redo() : this.undo(), !0;
-			case "y": return !Pa && (this.redo(), !0);
+			case "y": return !Ja && (this.redo(), !0);
 			case "a": return this.selectAll(), !0;
 			case "=":
 			case "+": return this.zoomBy(1.25), !0;
@@ -43182,6 +43721,7 @@ var go = [
 			case "e": return t.shiftKey ? (this.exportPNG(), !0) : !1;
 			case "s": return this.options.onSave ? (this.options.onSave(this.drawing), !0) : !1;
 			case "l": return this.convertToLatex(), !0;
+			case "k": return this.options.ask ? (this.openAsk(), !0) : !1;
 			case "c":
 			case "x":
 			case "v": return e === "c" && t.shiftKey ? (this.copyAsImage(), !0) : (this.pendingClipboard = e === "c" ? "copy" : e === "x" ? "cut" : "paste", setTimeout(() => {
@@ -43196,44 +43736,49 @@ var go = [
 	}
 	contextMenu(e) {
 		e.preventDefault(), this.cancelGesture();
-		let t = this.viewPoint(e), n = fe(this.viewport.toCanvas(t), this.visibleMath, 4 / this.viewport.scale);
-		n && !this.selection.has(n) && (this.selection = /* @__PURE__ */ new Set([n]));
-		let r = b(this.drawing), i = this.selectedMath, a = this.selectedStrokeIDs, o = [
-			...a.size > 0 ? [{
+		let t = this.viewPoint(e), n = this.viewport.toCanvas(t), r = we(n, this.drawing.embeds, 4 / this.viewport.scale)?.id ?? xe(n, this.visibleMath, 4 / this.viewport.scale);
+		r && !this.selection.has(r) && (this.selection = /* @__PURE__ */ new Set([r]));
+		let i = x(this.drawing), a = this.selectedMath, o = this.selectedEmbeds, s = this.selectedStrokeIDs, c = [
+			...this.options.ask ? [{
+				label: "Ask Claude…",
+				shortcut: J("K"),
+				action: () => this.openAsk()
+			}] : [],
+			...s.size > 0 ? [{
 				label: "Convert to LaTeX",
-				shortcut: X("L"),
+				shortcut: J("L"),
 				action: () => void this.convertToLatex()
 			}] : [],
-			...i.length === 1 && a.size === 0 ? [{
+			...a.length === 1 && this.selection.size === 1 ? [{
 				label: "Edit LaTeX…",
 				shortcut: "↩",
 				action: () => this.editLatex()
 			}] : [],
-			...i.some((e) => e.ink.length > 0) ? [{
+			...[...a, ...o].some((e) => e.ink.length > 0) ? [{
 				label: "Revert to Ink",
 				action: () => this.revertToInk()
 			}] : [],
-			...i.length > 0 ? [{
+			...a.length > 0 ? [{
 				label: "Copy LaTeX",
-				shortcut: Pa ? "⌥⌘C" : "Ctrl+Alt+C",
+				shortcut: Ja ? "⌥⌘C" : "Ctrl+Alt+C",
 				action: () => this.copyLatex()
 			}] : []
-		], s = this.selection.size > 0 ? [
-			...o,
-			...o.length > 0 ? ["separator"] : [],
+		], l = this.selection.size > 0 ? [
+			...c,
+			...c.length > 0 ? ["separator"] : [],
 			{
 				label: "Cut",
-				shortcut: X("X"),
+				shortcut: J("X"),
 				action: () => this.copy("cut", null)
 			},
 			{
 				label: "Copy",
-				shortcut: X("C"),
+				shortcut: J("C"),
 				action: () => this.copy("copy", null)
 			},
 			{
 				label: "Copy as Image",
-				shortcut: X("C", { shift: !0 }),
+				shortcut: J("C", { shift: !0 }),
 				action: () => this.copyAsImage()
 			},
 			"separator",
@@ -43245,24 +43790,24 @@ var go = [
 		] : [
 			{
 				label: "Paste",
-				shortcut: X("V"),
+				shortcut: J("V"),
 				action: () => this.paste(null)
 			},
 			{
 				label: "Select All",
-				shortcut: X("A"),
-				disabled: r,
+				shortcut: J("A"),
+				disabled: i,
 				action: () => this.selectAll()
 			},
 			"separator",
 			{
 				label: "Zoom to Fit",
-				shortcut: X("0"),
+				shortcut: J("0"),
 				action: () => this.zoomToFit()
 			},
 			{
 				label: "Actual Size",
-				shortcut: X("0", {
+				shortcut: J("0", {
 					shift: !0,
 					mod: !1
 				}),
@@ -43271,14 +43816,14 @@ var go = [
 			"separator",
 			{
 				label: "Copy as Image",
-				shortcut: X("C", { shift: !0 }),
-				disabled: r,
+				shortcut: J("C", { shift: !0 }),
+				disabled: i,
 				action: () => this.copyAsImage()
 			},
 			{
 				label: "Export as PNG…",
-				shortcut: X("E", { shift: !0 }),
-				disabled: r,
+				shortcut: J("E", { shift: !0 }),
+				disabled: i,
 				action: () => void this.exportPNG()
 			},
 			"separator",
@@ -43295,12 +43840,12 @@ var go = [
 			"separator",
 			{
 				label: "Clear Canvas",
-				shortcut: X("⌫", { shift: !0 }),
-				disabled: r,
+				shortcut: J("⌫", { shift: !0 }),
+				disabled: i,
 				action: () => this.clearCanvas()
 			}
 		];
-		this.menu.open(t.x, t.y, s), this.requestRender();
+		this.menu.open(t.x, t.y, l), this.requestRender();
 	}
 	requestRender() {
 		this.frame ||= requestAnimationFrame(() => {
@@ -43309,20 +43854,30 @@ var go = [
 	}
 	render() {
 		let { w: e, h: t } = this.size, n = window.devicePixelRatio || 1;
-		(this.canvas.width !== Math.round(e * n) || this.canvas.height !== Math.round(t * n) || n !== this.dpr) && (this.dpr = n, this.canvas.width = Math.round(e * n), this.canvas.height = Math.round(t * n));
+		if (this.canvas.width !== Math.round(e * n) || this.canvas.height !== Math.round(t * n) || n !== this.dpr) {
+			this.dpr = n;
+			for (let r of [this.canvas, this.overlay]) r.width = Math.round(e * n), r.height = Math.round(t * n);
+		}
 		let r = this.ctx, i = this.theme;
-		r.setTransform(n, 0, 0, n, 0, 0), r.globalCompositeOperation = "source-over", r.globalAlpha = 1, r.fillStyle = M(i.paper), r.fillRect(0, 0, e, t), be(r, this.drawing.background, this.viewport, i, this.size);
-		let a = this.viewport;
-		r.setTransform(n * a.scale, 0, 0, n * a.scale, n * a.offset.x, n * a.offset.y);
-		let o = a.rectToCanvas({
+		r.setTransform(n, 0, 0, n, 0, 0), r.globalCompositeOperation = "source-over", r.globalAlpha = 1, r.fillStyle = j(i.paper), r.fillRect(0, 0, e, t), je(r, this.drawing.background, this.viewport, i, this.size);
+		let a = this.viewport, o = [
+			n * a.scale,
+			0,
+			0,
+			n * a.scale,
+			n * a.offset.x,
+			n * a.offset.y
+		];
+		r.setTransform(...o);
+		let s = a.rectToCanvas({
 			x: 0,
 			y: 0,
 			w: e,
 			h: t
-		}), s = this.previewTransform, c = s !== xo, l = (e) => !!e && e.x <= o.x + o.w && o.x <= e.x + e.w && e.y <= o.y + o.h && o.y <= e.y + e.h;
+		}), c = this.previewTransform, l = c !== Go, u = (e) => !!e && e.x <= s.x + s.w && s.x <= e.x + e.w && e.y <= s.y + s.h && s.y <= e.y + e.h;
 		for (let e of this.visibleMath) if (!this.erased.has(e.id)) {
-			if (c && this.selection.has(e.id)) {
-				let t = So(v(e), s);
+			if (l && this.selection.has(e.id)) {
+				let t = Ko(v(e), c);
 				e = {
 					...e,
 					origin: {
@@ -43333,89 +43888,132 @@ var go = [
 						w: t.w,
 						h: t.h
 					},
-					fontSize: e.fontSize * s.s
+					fontSize: e.fontSize * c.s
 				};
 			}
-			l(v(e)) && _a(r, e, i);
+			u(v(e)) && ka(r, e, i);
 		}
-		let u = [], d = 1 / a.scale;
-		for (let e of this.visibleStrokes) {
-			if (this.erased.has(e.id)) continue;
-			let t = this.selection.has(e.id), n = {
-				stroke: e,
-				path: ya(e)
-			}, i = _(e);
-			if (t && c) {
-				let t = new Path2D();
-				t.addPath(n.path, new DOMMatrix([
-					s.s,
-					0,
-					0,
-					s.s,
-					s.tx,
-					s.ty
-				])), n = {
-					stroke: {
-						...e,
-						width: e.width * s.s
-					},
-					path: t
-				}, i &&= So(i, s);
-			}
-			l(i) && (t && (r.save(), r.strokeStyle = M(Co, .28), r.lineWidth = n.stroke.width + 7 * d, r.lineCap = "round", r.lineJoin = "round", r.stroke(n.path), r.restore()), u.push(n));
-		}
-		let f = this.gesture;
-		if (f?.kind === "stroke" && u.push({
-			stroke: f.stroke,
-			path: me(f.stroke.points, new Path2D())
-		}), Sa(r, u, i), this.drawSelectionChrome(r, s, d), this.drawPending(r, d), this.editor.isOpen) {
+		let d = 1 / a.scale, f = this.inkItems(c, u);
+		this.drawInkPass(r, f, d);
+		let p = (e) => l && this.selection.has(e.id) ? Ko(y(e), c) : y(e);
+		this.embeds.sync(this.drawing.embeds, a, {
+			frame: (e) => {
+				let t = p(e);
+				return {
+					x: t.x,
+					y: t.y,
+					scale: t.w / e.size.w
+				};
+			},
+			selected: this.selection,
+			interactive: this.tools.tool === "select" && !this.spaceDown && this.gesture?.kind !== "pan"
+		});
+		let m = this.octx;
+		m.setTransform(1, 0, 0, 1, 0, 0), m.clearRect(0, 0, this.overlay.width, this.overlay.height), m.setTransform(...o);
+		let h = this.drawing.embeds.map(p).filter(u);
+		if (h.length > 0 && f.length > 0 && (m.save(), m.clip(zo(h)), this.drawInkPass(m, f, d), m.restore()), this.drawSelectionChrome(m, c, d), this.drawPending(m, d), this.editor.isOpen) {
 			let e = this.drawing.math.find((e) => e.id === this.editor.id);
 			e ? this.editor.position(a.rectToView(v(e))) : this.editor.close();
 		}
+		if (this.askPrompt.isOpen) {
+			let e = this.selectionBounds;
+			e ? this.askPrompt.position(a.rectToView(e)) : this.closeAsk();
+		}
 		this.updateSelectionBar(), this.updateCursor();
+	}
+	inkItems(e, t) {
+		let n = e !== Go, r = [];
+		for (let i of this.visibleStrokes) {
+			if (this.erased.has(i.id)) continue;
+			let a = this.selection.has(i.id), o = {
+				stroke: i,
+				path: ja(i)
+			}, s = _(i);
+			if (a && n) {
+				let t = new Path2D();
+				t.addPath(o.path, new DOMMatrix([
+					e.s,
+					0,
+					0,
+					e.s,
+					e.tx,
+					e.ty
+				])), o = {
+					stroke: {
+						...i,
+						width: i.width * e.s
+					},
+					path: t
+				}, s &&= Ko(s, e);
+			}
+			t(s) && r.push({
+				...o,
+				selected: a
+			});
+		}
+		let i = this.gesture;
+		return i?.kind === "stroke" && r.push({
+			stroke: i.stroke,
+			path: Te(i.stroke.points, new Path2D()),
+			selected: !1
+		}), r;
+	}
+	drawInkPass(e, t, n) {
+		for (let r of t) r.selected && (e.save(), e.strokeStyle = j($, .28), e.lineWidth = r.stroke.width + 7 * n, e.lineCap = "round", e.lineJoin = "round", e.stroke(r.path), e.restore());
+		Pa(e, t, this.theme);
 	}
 	drawSelectionChrome(e, t, n) {
 		let r = this.gesture;
-		r?.kind === "lasso" && r.points.length > 1 && (e.save(), e.beginPath(), r.points.forEach((t, n) => n === 0 ? e.moveTo(t.x, t.y) : e.lineTo(t.x, t.y)), e.closePath(), e.fillStyle = M(Co, .06), e.fill(), e.strokeStyle = M(Co), e.lineWidth = 1.25 * n, e.setLineDash([5 * n, 4 * n]), e.stroke(), e.restore());
+		r?.kind === "lasso" && r.points.length > 1 && (e.save(), e.beginPath(), r.points.forEach((t, n) => n === 0 ? e.moveTo(t.x, t.y) : e.lineTo(t.x, t.y)), e.closePath(), e.fillStyle = j($, .06), e.fill(), e.strokeStyle = j($), e.lineWidth = 1.25 * n, e.setLineDash([5 * n, 4 * n]), e.stroke(), e.restore());
 		let a = this.selectionBounds;
 		if (!a) return;
-		let o = i(So(a, t), 6 * n);
-		e.save(), e.beginPath(), e.roundRect(o.x, o.y, o.w, o.h, 6 * n), e.strokeStyle = M(Co, .8), e.lineWidth = n, e.setLineDash([4 * n, 3 * n]), e.stroke(), e.fillStyle = M(Co, .07);
+		let o = i(Ko(a, t), 6 * n);
+		e.save(), e.beginPath(), e.roundRect(o.x, o.y, o.w, o.h, 6 * n), e.strokeStyle = j($, .8), e.lineWidth = n, e.setLineDash([4 * n, 3 * n]), e.stroke(), e.fillStyle = j($, .07);
 		for (let n of this.drawing.math) {
 			if (!this.selection.has(n.id)) continue;
-			let r = So(v(n), t);
+			let r = Ko(v(n), t);
 			e.fillRect(r.x, r.y, r.w, r.h);
 		}
+		e.setLineDash([]), e.strokeStyle = j($, .9), e.lineWidth = 2 * n;
+		for (let n of this.selectedEmbeds) {
+			let r = Ko(y(n), t);
+			e.beginPath(), e.roundRect(r.x, r.y, r.w, r.h, 10 * (r.w / n.size.w)), e.stroke();
+		}
 		if (e.restore(), this.tools.tool === "select") {
-			let t = wo * n;
-			e.save(), e.beginPath(), e.arc(o.x + o.w, o.y + o.h, t, 0, Math.PI * 2), e.fillStyle = M(this.theme.paper), e.fill(), e.strokeStyle = M(Co), e.lineWidth = 1.5 * n, e.stroke(), e.restore();
+			let t = qo * n;
+			e.save(), e.beginPath(), e.arc(o.x + o.w, o.y + o.h, t, 0, Math.PI * 2), e.fillStyle = j(this.theme.paper), e.fill(), e.strokeStyle = j($), e.lineWidth = 1.5 * n, e.stroke(), e.restore();
 		}
 	}
 	drawPending(e, t) {
 		let n = -performance.now() * .018;
-		for (let r of this.pending.values()) {
-			let a = E(this.drawing, r);
-			if (!a) continue;
-			let o = i(a, 8 * t);
-			e.save(), e.beginPath(), e.roundRect(o.x, o.y, o.w, o.h, 8 * t), e.fillStyle = M(Co, .05 + .04 * Math.sin(n / 4)), e.fill(), e.strokeStyle = M(Co), e.lineWidth = 1.5 * t, e.setLineDash([6 * t, 4 * t]), e.lineDashOffset = n * t, e.stroke(), e.restore();
+		for (let { ids: r, label: a } of this.pending.values()) {
+			let o = k(this.drawing, r);
+			if (!o) continue;
+			let s = i(o, 8 * t);
+			if (e.save(), e.beginPath(), e.roundRect(s.x, s.y, s.w, s.h, 8 * t), e.fillStyle = j($, .05 + .04 * Math.sin(n / 4)), e.fill(), e.strokeStyle = j($), e.lineWidth = 1.5 * t, e.setLineDash([6 * t, 4 * t]), e.lineDashOffset = n * t, e.stroke(), a) {
+				let n = a.length > 80 ? `${a.slice(0, 79)}…` : a;
+				e.font = `500 ${12 * t}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`, e.fillStyle = j($), e.textBaseline = "top", e.fillText(`✦ ${n}`, s.x, s.y + s.h + 6 * t);
+			}
+			e.restore();
 		}
 	}
 	updateSelectionBar() {
-		let e = this.selectedMath, t = this.selectedStrokeIDs;
+		let e = this.selectedMath, t = this.selectedEmbeds, n = this.selectedStrokeIDs;
 		this.selectionBar.update({
-			canConvert: t.size > 0,
-			canEdit: e.length === 1 && t.size === 0,
-			canRevert: e.some((e) => e.ink.length > 0),
+			canAsk: !!this.options.ask,
+			canConvert: n.size > 0,
+			canEdit: e.length === 1 && this.selection.size === 1,
+			canRevert: [...e, ...t].some((e) => e.ink.length > 0),
 			canCopyLatex: e.length > 0
 		});
-		let n = this.selectionBar.el, r = this.selectionBounds, i = !!this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch" || this.editor.isOpen;
-		if (!r || i) {
-			n.hidden = !0;
+		let r = this.selectionBar.el, i = this.selectionBounds, a = !!this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch" || this.editor.isOpen || this.askPrompt.isOpen;
+		if (!i || a) {
+			r.hidden = !0;
 			return;
 		}
-		n.hidden = !1;
-		let a = n.offsetWidth, o = n.offsetHeight, s = this.viewport.rectToView(r), c = s.x + s.w / 2 - a / 2, l = s.y - o - 14;
-		l < 8 && (l = s.y + s.h + 14), c = Math.max(8, Math.min(this.size.w - a - 8, c)), l = Math.max(8, Math.min(this.size.h - o - 8, l)), n.style.left = `${c}px`, n.style.top = `${l}px`;
+		r.hidden = !1;
+		let o = r.offsetWidth, s = r.offsetHeight, c = this.viewport.rectToView(i), l = c.x + c.w / 2 - o / 2, u = c.y - s - 14;
+		u < 8 && (u = c.y + c.h + 14), l = Math.max(8, Math.min(this.size.w - o - 8, l)), u = Math.max(8, Math.min(this.size.h - s - 8, u)), r.style.left = `${l}px`, r.style.top = `${u}px`;
 	}
 	updateCursor() {
 		let e = this.cursor();
@@ -43428,38 +44026,38 @@ var go = [
 		if (e?.kind === "move") return "grabbing";
 		if (e?.kind === "scale") return "nwse-resize";
 		switch (this.tools.tool) {
-			case "eraser": return Oo(20, null);
+			case "eraser": return Zo(20, null);
 			case "pen":
 			case "marker": {
 				let e = this.theme.palette[this.tools.swatch];
-				return Oo(Math.max(this.tools.screenWidth, 4), this.tools.tool === "marker" ? M(e, this.theme.markerAlpha) : M(e));
+				return Zo(Math.max(this.tools.screenWidth, 4), this.tools.tool === "marker" ? j(e, this.theme.markerAlpha) : j(e));
 			}
 			case "select": {
 				let e = this.resizeHandleCenter;
-				return e && this.hover && d(this.hover, e) <= 11 ? "nwse-resize" : "crosshair";
+				return e && this.hover && d(this.hover, e) <= 11 ? "nwse-resize" : this.hover && we(this.viewport.toCanvas(this.hover), this.drawing.embeds, 4 / this.viewport.scale) ? "grab" : "crosshair";
 			}
 		}
 	}
-}, Do = /* @__PURE__ */ new Map();
-function Oo(e, t) {
-	let n = `${e}|${t}`, r = Do.get(n);
+}, Xo = /* @__PURE__ */ new Map();
+function Zo(e, t) {
+	let n = `${e}|${t}`, r = Xo.get(n);
 	if (!r) {
 		let i = Math.ceil(e + 4), a = i / 2, o = e / 2, s = `<svg xmlns="http://www.w3.org/2000/svg" width="${i}" height="${i}">` + (t ? `<circle cx="${a}" cy="${a}" r="${o}" fill="${t}"/>` : "") + `<circle cx="${a}" cy="${a}" r="${o}" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="2"/><circle cx="${a}" cy="${a}" r="${o}" fill="none" stroke="rgba(0,0,0,0.6)" stroke-width="1"/></svg>`;
-		r = `url("data:image/svg+xml,${encodeURIComponent(s)}") ${Math.round(a)} ${Math.round(a)}, crosshair`, Do.set(n, r);
+		r = `url("data:image/svg+xml,${encodeURIComponent(s)}") ${Math.round(a)} ${Math.round(a)}, crosshair`, Xo.set(n, r);
 	}
 	return r;
 }
-function ko(e, t = {}) {
-	return new Eo(e, t);
+function Qo(e, t = {}) {
+	return new Yo(e, t);
 }
-function Ao(e) {
+function $o(e) {
 	return new Promise((t, n) => {
 		let r = new FileReader();
 		r.onload = () => t(String(r.result).replace(/^data:[^,]*,/, "")), r.onerror = () => n(r.error), r.readAsDataURL(e);
 	});
 }
 // src/widget.ts
-function jo(e) {
+function es(e) {
 	let t = /* @__PURE__ */ new Map(), n = 1, r = (e) => {
 		if (e?.type !== "claude" || typeof e.id != "number") return;
 		let { type: n, id: r, ...i } = e;
@@ -43485,28 +44083,28 @@ function jo(e) {
 		dispose: () => e.off("msg:custom", r)
 	};
 }
-function Mo(e) {
+function ts(e) {
 	if (!e || typeof e == "object" && Object.keys(e).length === 0) return g();
 	try {
-		return ro(e);
+		return So(e);
 	} catch (e) {
 		return console.warn("Sketcher: ignoring an invalid drawing", e), g();
 	}
 }
-var No = (e) => e === "light" || e === "dark" ? e : "system";
-function Po({ model: e, el: t, recognize: n }) {
-	let r = n ? null : jo(e), i = () => {
+var ns = (e) => e === "light" || e === "dark" ? e : "system";
+function rs({ model: e, el: t, recognize: n }) {
+	let r = n ? null : es(e), i = () => {
 		let n = Number(e.get("height")) || 600;
 		t.style.height = `${n}px`;
 	};
 	i(), t.style.position = "relative";
-	let a = JSON.stringify(e.get("drawing") ?? {}), o = ko(t, {
-		drawing: Mo(e.get("drawing")),
-		appearance: No(e.get("appearance")),
+	let a = JSON.stringify(e.get("drawing") ?? {}), o = Qo(t, {
+		drawing: ts(e.get("drawing")),
+		appearance: ns(e.get("appearance")),
 		fileName: "Sketch",
 		recognize: n ?? r.run,
 		onChange(t) {
-			let n = so(t);
+			let n = Do(t);
 			a = JSON.stringify(n), e.set("drawing", n), e.save_changes();
 		},
 		onAppearanceChange(t) {
@@ -43514,11 +44112,11 @@ function Po({ model: e, el: t, recognize: n }) {
 		}
 	}), s = () => {
 		let t = e.get("drawing") ?? {};
-		JSON.stringify(t) !== a && (a = JSON.stringify(t), o.setDrawing(Mo(t), { fit: !0 }));
-	}, c = () => o.setAppearance(No(e.get("appearance")));
+		JSON.stringify(t) !== a && (a = JSON.stringify(t), o.setDrawing(ts(t), { fit: !0 }));
+	}, c = () => o.setAppearance(ns(e.get("appearance")));
 	return e.on("change:drawing", s), e.on("change:appearance", c), e.on("change:height", i), () => {
 		e.off("change:drawing", s), e.off("change:appearance", c), e.off("change:height", i), r?.dispose(), o.destroy();
 	};
 }
-var Fo = { render: Po };
-export { Fo as default, Po as render };
+var is = { render: rs };
+export { is as default, rs as render };
