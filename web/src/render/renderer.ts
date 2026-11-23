@@ -1,6 +1,6 @@
 // Board drawing shared by the live canvas and PNG export. The context is in canvas coordinates.
 import { type Rect, union } from "../core/geometry";
-import { type Drawing, type Stroke, strokeBounds } from "../core/model";
+import { type Drawing, EMBED_HEADER, type EmbedItem, type Stroke, embedBounds, strokeBounds } from "../core/model";
 import { drawMath } from "../math/mathRenderer";
 import { smoothPath } from "../core/smoothing";
 import { type Theme, css, sameColor } from "../core/theme";
@@ -106,8 +106,39 @@ export function drawStroke(ctx: Ctx, stroke: Stroke, path: Path2D, theme: Theme)
   ctx.restore();
 }
 
-/** Both layers: math first, ink on top. */
+/**
+ * An embed as a labelled box: images don't capture live content, but they should still show
+ * where it is and what it is (so Claude can tell which item a note points at).
+ */
+export function drawEmbedPlaceholder(ctx: Ctx, item: EmbedItem, theme: Theme): void {
+  const r = embedBounds(item);
+  const s = item.scale;
+  const ink = theme.palette[1];
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(r.x, r.y, r.w, r.h, 10 * s);
+  ctx.fillStyle = css(ink, 0.06);
+  ctx.fill();
+  ctx.strokeStyle = css(ink, 0.6);
+  ctx.lineWidth = 1.5 * s;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(r.x, r.y + EMBED_HEADER * s);
+  ctx.lineTo(r.x + r.w, r.y + EMBED_HEADER * s);
+  ctx.stroke();
+  ctx.fillStyle = css(ink);
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${13 * s}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+  ctx.fillText(item.title || item.ref, r.x + 10 * s, r.y + (EMBED_HEADER * s) / 2, r.w - 20 * s);
+  ctx.font = `500 ${15 * s}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+  ctx.textAlign = "center";
+  ctx.fillText(`cell: ${item.ref}`, r.x + r.w / 2, r.y + (EMBED_HEADER * s + r.h) / 2, r.w - 20 * s);
+  ctx.restore();
+}
+
+/** Every layer: math first, then embeds (as placeholders), ink on top. */
 export function drawLayers(ctx: Ctx, drawing: Drawing, theme: Theme): void {
   for (const item of drawing.math) drawMath(ctx, item, theme);
+  for (const item of drawing.embeds) drawEmbedPlaceholder(ctx, item, theme);
   drawInk(ctx, drawing.strokes.map((stroke) => ({ stroke, path: pathFor(stroke) })), theme);
 }

@@ -55,7 +55,11 @@ render({
   el,
   recognize: async (request): Promise<ClaudeReply> => {
     try {
-      const response = await fetch("/api/claude", { method: "POST", body: JSON.stringify(request) });
+      const response = await fetch("/api/claude", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
       if (!response.ok) throw new Error(response.statusText);
       return await response.json();
     } catch {

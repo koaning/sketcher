@@ -36,5 +36,6 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | Chart axes | Insert ▸ Chart Axes (⇧⌘A) drops axes and a light grid under the ink to sketch a chart on. See [Charts](https://koaning.github.io/sketcher/docs/charts/). |
 | Files | `.sketcher` boards are JSON, with autosave, versions and Recents. See [File format](https://koaning.github.io/sketcher/docs/file-format/). |
 | Notebooks | `web/` is a TypeScript port that runs as an [anywidget](https://anywidget.dev) in Jupyter and marimo via the `python/` package. See [Python & anywidget](https://koaning.github.io/sketcher/docs/python/). |
+| Drawing notebook | `moku/` is a view for [moku](https://github.com/marimo-team/moku) where the board is a marimo notebook: lasso a sketch, press ⌘K, and Claude writes the cell whose live output replaces it. Run `scripts/moku.sh`; see [moku/README.md](moku/README.md). |
 
 The full shortcut list is on [Keyboard shortcuts](https://koaning.github.io/sketcher/docs/shortcuts/), and the repo layout and test setup on [Development](https://koaning.github.io/sketcher/docs/development/). The docs' source is Markdown in [`docs/pages/`](docs/pages/).

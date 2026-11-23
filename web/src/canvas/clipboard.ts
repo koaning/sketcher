@@ -36,7 +36,7 @@ export function readFragment(data: DataTransfer | null): Fragment | null {
       /* not ours */
     }
     // Plain LaTeX we copied ourselves (math only) still pastes as the math items.
-    if (memory && memory.strokes.length === 0 && data.getData("text/plain") === memory.math.map((m) => m.latex).join("\n")) {
+    if (memory && memory.strokes.length === 0 && memory.embeds.length === 0 && data.getData("text/plain") === memory.math.map((m) => m.latex).join("\n")) {
       return memory;
     }
     // Something else is on the system clipboard: only use our copy if nothing at all is there.
