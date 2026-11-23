@@ -99,6 +99,178 @@
   cursor: pointer;
 }
 
+/* A connection's details: what was asked and the helper cells it brought. */
+.sketcher-link-panel {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 80px);
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #333;
+  background: rgba(255, 255, 255, 0.92);
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(12px);
+  z-index: 6;
+}
+.sketcher-link-panel header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sketcher-link-panel header button {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+}
+.sketcher-link-panel code {
+  font:
+    500 12px ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  color: #0a84ff;
+}
+.sketcher-link-panel p {
+  margin: 8px 0;
+}
+.sketcher-link-panel h4 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sketcher-link-panel pre {
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.04);
+  font:
+    12px/1.45 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+}
+.sketcher-link-note {
+  color: #888;
+}
+.sketcher-view[data-theme="dark"] .sketcher-link-panel {
+  color: #ddd;
+  background: rgba(30, 31, 34, 0.92);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.sketcher-view[data-theme="dark"] .sketcher-link-panel pre {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Debug */
+.sketcher-status .sketcher-debug-button[data-busy] {
+  border-color: #0a84ff;
+  color: #0a84ff;
+}
+.sketcher-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.sketcher-debug-prompt {
+  position: absolute;
+  right: 12px;
+  bottom: 52px;
+  width: min(420px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #333;
+  background: rgba(255, 255, 255, 0.95);
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(12px);
+  z-index: 6;
+}
+.sketcher-debug-prompt textarea {
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font:
+    13px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  color: inherit;
+  background: white;
+}
+.sketcher-debug-prompt p {
+  margin: 0;
+}
+.sketcher-debug-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sketcher-debug-actions span {
+  margin-right: auto;
+  font-size: 11px;
+  color: #999;
+}
+.sketcher-debug-actions button,
+.sketcher-text-button {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sketcher-debug-actions .sketcher-primary {
+  border-color: #0a84ff;
+  background: #0a84ff;
+  color: white;
+}
+.sketcher-debug-panel {
+  top: auto;
+  bottom: 52px;
+}
+.sketcher-debug-panel ol {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #777;
+}
+.sketcher-debug-panel[data-kind="running"] ol li:last-child {
+  color: #0a84ff;
+}
+.sketcher-debug-summary {
+  white-space: pre-wrap;
+}
+.sketcher-view[data-theme="dark"] .sketcher-debug-prompt {
+  color: #ddd;
+  background: rgba(30, 31, 34, 0.95);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.sketcher-view[data-theme="dark"] .sketcher-debug-prompt textarea,
+.sketcher-view[data-theme="dark"] .sketcher-debug-actions button,
+.sketcher-view[data-theme="dark"] .sketcher-text-button {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
 /* Card content */
 .sketcher-card {
   padding: 10px 12px;

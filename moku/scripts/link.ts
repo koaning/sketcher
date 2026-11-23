@@ -11,7 +11,8 @@
  * repo, for the board's source and the dev-server route; both resolve their own dependencies.
  * Edits to moku's main.tsx and vite.config.ts are small text insertions that fail loudly when
  * moku's code no longer looks as expected. The copies show up as untracked files in moku, so
- * moku's own lint, format and type checks cover them.
+ * moku's own lint, format and type checks cover them. moku's notebook server is pointed at this
+ * repo's moku/notebooks/ (moku/vite/notebooks.ts), so there's a single drawing.py, in git.
  *
  * @module
  */
@@ -88,6 +89,13 @@ function register(): void {
     /import \{ sketcherAsk \}/,
   );
   insert(config, "marimo({ server })", ", sketcherAsk()", /sketcherAsk\(\)/);
+  insert(
+    config,
+    'import { server } from "../../scripts/marimo.ts";\n',
+    'import { sketcherNotebooks } from "../../.cache/sketcher/moku/vite/notebooks.ts";\n',
+    /import \{ sketcherNotebooks \}/,
+  );
+  insert(config, "marimo({ server", ": sketcherNotebooks(server)", /sketcherNotebooks\(server\)/);
 }
 
 /** Formats files the way moku's checks expect. */
@@ -97,27 +105,6 @@ function format(files: string[]): void {
 
 /** The `# /// script` block at the top of a notebook: its dependencies. */
 const HEADER = /^# \/\/\/ script\n[\s\S]*?^# \/\/\/\n/m;
-
-/**
- * Puts the demo notebook in moku's notebooks folder, or, if one is there already (with your
- * drawing in it), gives it the demo's current dependency list and leaves the rest alone.
- */
-function syncNotebook(): void {
-  const source = NodePath.join(repo, "moku/notebooks/drawing.py");
-  const target = NodePath.join(moku, "notebooks/drawing.py");
-  if (!NodeFs.existsSync(target)) {
-    NodeFs.copyFileSync(source, target);
-    return;
-  }
-  const header = HEADER.exec(NodeFs.readFileSync(source, "utf8"))?.[0];
-  const current = NodeFs.readFileSync(target, "utf8");
-  if (!header || !HEADER.test(current)) return;
-  const updated = current.replace(HEADER, header);
-  if (updated !== current) {
-    NodeFs.writeFileSync(target, updated);
-    console.log("Updated the packages drawing.py may use.");
-  }
-}
 
 /** The packages the demo notebook declares, for warming uv's cache. */
 function demoPackages(): string[] {
@@ -133,7 +120,6 @@ function link(): void {
   copyAll();
   register();
   format(["apps/@moku-launcher/src/main.tsx", "apps/@moku-launcher/vite.config.ts"]);
-  syncNotebook();
   console.log(`Linked the Drawing view into ${moku}`);
 }
 

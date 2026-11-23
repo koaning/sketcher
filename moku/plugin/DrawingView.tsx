@@ -7,9 +7,14 @@ import type { ViewProps } from "@moku/plugin";
 import { empty } from "../empty.ts";
 import * as Model from "../notebook/model.ts";
 import * as Theme from "../notebook/appearance/theme.ts";
+import * as CellOutputs from "../notebook/outputs.ts";
 import { useDraftNavigationGuard } from "../notebook/useDraftNavigationGuard.ts";
+import { CELL_NAME as BOARD_CELL } from "./board.ts";
+import type { DebugRun, DebugState } from "./debug.ts";
 import { EmbedCard } from "./EmbedCard.tsx";
 import { type Card, Controller, type SaveState } from "./controller.ts";
+import { helpersOf } from "./reconcile.ts";
+import type { LinkItem } from "./sketcher.ts";
 
 /** The Drawing view: one board per notebook, stored in the notebook itself. */
 export function DrawingView({ notebook }: ViewProps) {
@@ -53,6 +58,10 @@ function Board({
   const [codeShown, setCodeShown] = React.useState<ReadonlySet<string>>(new Set());
   const [save, setSave] = React.useState<SaveState>({ kind: "saved" });
   const [problem, setProblem] = React.useState<string | null>(null);
+  const [shownLink, setShownLink] = React.useState<LinkItem | null>(null);
+  const [debug, setDebug] = React.useState<DebugState>({ kind: "idle" });
+  const [debugAsking, setDebugAsking] = React.useState(false);
+  const [autoDebug, setAutoDebug] = React.useState(true);
 
   // The board opens once the document's source has arrived, and lives as long as the view.
   const ready = draft.document !== null;
@@ -78,6 +87,8 @@ function Board({
             if (!next.delete(item.id)) next.add(item.id);
             return next;
           }),
+        openLink: setShownLink,
+        debug: setDebug,
       },
     }).then((c) => {
       if (!active) return c.destroy();
@@ -106,6 +117,30 @@ function Board({
   );
   const runtime = state.runtime?.status ?? "stopped";
   const error = save.kind === "error" ? save.message : problem;
+
+  // Cells failing now (cards' and helpers' alike), for the Debug agent.
+  const failing = [...(draft.document?.cells.values() ?? [])].flatMap((cell) => {
+    if (cell.name === BOARD_CELL || cell.code === null) return [];
+    const outputs = CellOutputs.forCell(state, selection, cell.id);
+    const current = selection.current.get(cell.id);
+    const busy = current !== undefined && current.status !== "completed";
+    if (busy || outputs.outcome?.kind !== "error") return [];
+    const e = outputs.outcome.error;
+    return [
+      {
+        cell: cell.name,
+        code: cell.code,
+        error: [e.name, e.kind, e.message].filter(Boolean).join(": "),
+      },
+    ];
+  });
+  const failingKey = JSON.stringify(failing);
+  React.useEffect(() => {
+    controller?.reportErrors(JSON.parse(failingKey));
+  }, [controller, failingKey]);
+  React.useEffect(() => {
+    if (controller) controller.autoDebug = autoDebug;
+  }, [controller, autoDebug]);
 
   return (
     <>
@@ -138,9 +173,31 @@ function Board({
             <button type="button" onClick={() => controller.runAll()}>
               Run all
             </button>
+            <button
+              type="button"
+              className="sketcher-debug-button"
+              data-busy={debug.kind === "running" || undefined}
+              title="Have Claude look at the running notebook and fix what's wrong"
+              onClick={() => setDebugAsking((open) => !open)}
+            >
+              {debug.kind === "running" ? "Debugging…" : "Debug"}
+            </button>
+            <label
+              className="sketcher-auto"
+              title="Have Claude fix failing cells on its own"
+            >
+              <input
+                type="checkbox"
+                checked={autoDebug}
+                onChange={(e) => setAutoDebug(e.currentTarget.checked)}
+              />
+              Auto-fix
+            </label>
           </>
         )}
-        <span className="sketcher-hint">Lasso (S) some drawing, then Ask (⌘K)</span>
+        <span className="sketcher-hint">
+          Lasso (S) some drawing, then Ask (⌘K) · Connect (C): drag from card to card
+        </span>
       </div>
       {error && (
         <p className="sketcher-problem" role="alert">
@@ -155,6 +212,33 @@ function Board({
             ×
           </button>
         </p>
+      )}
+      {controller && debugAsking && (
+        <DebugPrompt
+          failing={failing.map((f) => f.cell)}
+          onSend={(note) => {
+            setDebugAsking(false);
+            controller.debug(note);
+          }}
+          onCancel={() => setDebugAsking(false)}
+        />
+      )}
+      {controller && debug.kind !== "idle" && !debugAsking && (
+        <DebugPanel
+          state={debug}
+          onStop={() => controller.stopDebug()}
+          onClose={() => controller.dismissDebug()}
+        />
+      )}
+      {shownLink && (
+        <LinkPanel
+          link={shownLink}
+          names={(id) => {
+            const e = controller?.sketcher.getEmbeds().find((x) => x.id === id);
+            return e ? e.title || e.ref : "?";
+          }}
+          onClose={() => setShownLink(null)}
+        />
       )}
       {controller &&
         [...cards.values()].map((card) => {
@@ -176,5 +260,149 @@ function Board({
           );
         })}
     </>
+  );
+}
+
+/** What a connection did: what it asked, what flows along it, and the helper cells it brought. */
+function LinkPanel({
+  link,
+  names,
+  onClose,
+}: {
+  link: LinkItem;
+  names: (id: string) => string;
+  onClose: () => void;
+}) {
+  const helpers = helpersOf(link);
+  const prompt = typeof link.data?.prompt === "string" ? link.data.prompt : "";
+  return (
+    <div className="sketcher-link-panel" role="dialog" aria-label="Connection">
+      <header>
+        <strong>
+          {names(link.from)} → {names(link.to)}
+        </strong>
+        {link.label && <code>{link.label}</code>}
+        <button type="button" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+      </header>
+      {prompt && <p>“{prompt}”</p>}
+      {helpers.length === 0 ? (
+        <p className="sketcher-link-note">
+          No helper cells: the cards read each other directly.
+        </p>
+      ) : (
+        helpers.map((h) => (
+          <section key={h.name}>
+            <h4>
+              Helper cell <code>{h.name}</code>
+            </h4>
+            <pre>{h.code}</pre>
+          </section>
+        ))
+      )}
+    </div>
+  );
+}
+
+/** What the person tells the Debug agent. */
+function DebugPrompt({
+  failing,
+  onSend,
+  onCancel,
+}: {
+  failing: readonly string[];
+  onSend: (note: string) => void;
+  onCancel: () => void;
+}) {
+  const [note, setNote] = React.useState("");
+  return (
+    <div
+      className="sketcher-debug-prompt"
+      role="dialog"
+      aria-label="Debug"
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") onCancel();
+        else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          onSend(note);
+        }
+      }}
+    >
+      <strong>What's wrong?</strong>
+      <textarea
+        autoFocus
+        rows={3}
+        value={note}
+        placeholder="e.g. the histogram doesn't show, I asked for matplotlib. Or press ↩ and Claude looks around."
+        onChange={(e) => setNote(e.currentTarget.value)}
+      />
+      {failing.length > 0 && (
+        <p className="sketcher-link-note">
+          Failing now, sent along: {failing.map((c) => c).join(", ")}
+        </p>
+      )}
+      <div className="sketcher-debug-actions">
+        <span>Claude works in the running notebook with marimo-pair.</span>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="sketcher-primary" onClick={() => onSend(note)}>
+          Debug
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** What the Debug agent is doing, and what it found. */
+function DebugPanel({
+  state,
+  onStop,
+  onClose,
+}: {
+  state: DebugRun;
+  onStop: () => void;
+  onClose: () => void;
+}) {
+  const running = state.kind === "running";
+  return (
+    <div
+      className="sketcher-link-panel sketcher-debug-panel"
+      role="status"
+      data-kind={state.kind}
+    >
+      <header>
+        <strong>
+          {running
+            ? "✦ Debugging"
+            : state.kind === "done"
+              ? "✦ Debugged"
+              : "✦ Debug stopped"}
+          {state.auto ? " (automatic)" : ""}
+        </strong>
+        {running ? (
+          <button type="button" className="sketcher-text-button" onClick={onStop}>
+            Stop
+          </button>
+        ) : (
+          <button type="button" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        )}
+      </header>
+      <p>{state.about}</p>
+      {state.steps.length > 0 && (
+        <ol>
+          {state.steps.slice(running ? -6 : -12).map((step, i) => (
+            <li key={`${i}-${step}`}>
+              {step.length > 160 ? `${step.slice(0, 159)}…` : step}
+            </li>
+          ))}
+        </ol>
+      )}
+      {state.summary && <p className="sketcher-debug-summary">{state.summary}</p>}
+    </div>
   );
 }

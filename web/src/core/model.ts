@@ -67,6 +67,23 @@ export interface EmbedItem {
   data: Record<string, unknown> | null;
 }
 
+/**
+ * A connection from one embed to another, drawn as a wire between their cards. The board only
+ * knows its two ends; what flows along it (and any code that makes it work) is the host's, in
+ * `data`.
+ */
+export interface LinkItem {
+  id: string;
+  /** The embed it comes from. */
+  from: string;
+  /** The embed it goes into. */
+  to: string;
+  /** What flows along it, shown on the wire (e.g. a variable name). */
+  label: string;
+  /** Host data, stored with the board and otherwise left alone. */
+  data: Record<string, unknown> | null;
+}
+
 /** Height of an embed card's header, in canvas units at scale 1. */
 export const EMBED_HEADER = 24;
 
@@ -76,6 +93,8 @@ export interface Drawing {
   strokes: Stroke[];
   math: MathItem[];
   embeds: EmbedItem[];
+  /** Links between embeds. Removing either end removes the link. */
+  links: LinkItem[];
   background: Background;
 }
 
@@ -84,6 +103,8 @@ export interface Fragment {
   strokes: Stroke[];
   math: MathItem[];
   embeds: EmbedItem[];
+  /** Links whose two ends are both in the fragment. */
+  links?: LinkItem[];
 }
 
 export const CURRENT_VERSION = 2;
@@ -92,7 +113,7 @@ export const MARKER_ALPHA = 0.35;
 export const newID = (): string => crypto.randomUUID().toUpperCase();
 
 export function emptyDrawing(background: Background = "dots"): Drawing {
-  return { version: CURRENT_VERSION, strokes: [], math: [], embeds: [], background };
+  return { version: CURRENT_VERSION, strokes: [], math: [], embeds: [], links: [], background };
 }
 
 /** Bounding box of the points, outset by half the line width (+1). */

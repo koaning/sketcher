@@ -6,22 +6,39 @@
  *
  * @module
  */
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type * as Notebook from "@moku/core/Notebook";
 import type * as Document from "@moku/editor/Document";
 import * as Ask from "./ask.ts";
 import * as Board from "./board.ts";
-import { type CellInfo, codeOf, freshName, reconcile, staleCode } from "./reconcile.ts";
+import * as Debug from "./debug.ts";
+import {
+  type CellInfo,
+  type Owner,
+  codeOf,
+  freshName,
+  helperOf,
+  helpersOf,
+  ownersOf,
+  reconcile,
+  staleCode,
+} from "./reconcile.ts";
 import {
   type Appearance,
   type AskRequest,
   type AskResult,
+  type AskSideUpdate,
+  type ConnectRequest,
+  type ConnectResult,
   type Drawing,
   type EmbedItem,
+  type EmbedOutput,
+  type LinkItem,
   Sketcher,
   emptyDrawing,
 } from "./sketcher.ts";
+import { dataflow } from "./wires.ts";
 
 /** A card's content element, for React to portal into. */
 export interface Card {
@@ -44,17 +61,25 @@ export interface Callbacks {
   readonly appearance: (appearance: Appearance) => void;
   /** A double-click on a card's header. */
   readonly open: (item: EmbedItem) => void;
+  /** A double-click on a link, or Show Code from its menu. */
+  readonly openLink: (link: LinkItem) => void;
+  /** The Debug agent's progress. */
+  readonly debug: (state: Debug.DebugState) => void;
 }
 
 const WRITE_DELAY = 400;
+/** How long cells must keep failing before the board sends the agent (a rerun may be on its way). */
+const AUTO_DEBUG_DELAY = 2000;
 const SAVE_DELAY = 1500;
 
 export class Controller {
   readonly sketcher: Sketcher;
   private readonly registry: Document.Interface["registry"];
   private readonly cards = new Map<string, Card>();
-  /** The cards as of the last change, to see what an edit did. */
-  private embeds: readonly EmbedItem[];
+  /** What owns cells (cards and links' helpers) as of the last change, to see what an edit did. */
+  private owners: readonly Owner[];
+  /** The analysis and cards the wires were last worked out from. */
+  private wiresKey = "";
   /** The board cell's code as last written or read, to tell our writes from others'. */
   private written: string | null;
   private writeTimer = 0;
@@ -63,6 +88,16 @@ export class Controller {
   private applying = false;
   private destroyed = false;
   private readonly unsubscribe: () => void;
+  private debugState: Debug.DebugState = { kind: "idle" };
+  private debugAbort: AbortController | null = null;
+  /** Cells failing now, as last reported by the view. */
+  private failing: readonly (Debug.CellError & { code: string })[] = [];
+  /** Failures the agent was already sent for, and how often each cell was tried. */
+  private readonly autoSeen = new Set<string>();
+  private readonly autoAttempts = new Map<string, number>();
+  private autoTimer = 0;
+  /** Fix failing cells on their own (the person can turn it off in the status bar). */
+  autoDebug = true;
 
   private constructor(
     host: HTMLElement,
@@ -73,9 +108,10 @@ export class Controller {
     appearance: Appearance,
     private readonly callbacks: Callbacks,
     private readonly transport: Ask.Transport,
+    private readonly debugTransport: Debug.DebugTransport,
   ) {
     this.registry = document.registry;
-    this.embeds = drawing.embeds;
+    this.owners = ownersOf(drawing.embeds, drawing.links);
     this.written = boardCode;
     this.sketcher = new Sketcher(host, {
       drawing,
@@ -86,10 +122,22 @@ export class Controller {
       mountEmbed: (item, el) => this.mount(item, el),
       ask: (request) => this.ask(request),
       onEmbedOpen: (item) => callbacks.open(item),
+      connect: (request) => this.connect(request),
+      describeEmbed: (item) => this.describeEmbed(item),
+      disconnect: (link, signal) => this.disconnect(link, signal),
+      onLinkOpen: (link) => callbacks.openLink(link),
     });
-    this.unsubscribe = this.registry.subscribe(document.state, () =>
-      this.documentChanged(),
+    const offDocument = this.registry.subscribe(document.state, () => {
+      this.documentChanged();
+      this.updateWires();
+    });
+    const offNotebook = this.registry.subscribe(notebook.state, () =>
+      this.updateWires(),
     );
+    this.unsubscribe = () => {
+      offDocument();
+      offNotebook();
+    };
   }
 
   /** Reads the board cell (if any) and mounts the board in `host`. */
@@ -100,6 +148,7 @@ export class Controller {
     appearance: Appearance;
     callbacks: Callbacks;
     transport?: Ask.Transport;
+    debugTransport?: Debug.DebugTransport;
   }): Promise<Controller> {
     const code =
       boardCell(options.document.registry.get(options.document.state))?.code ?? null;
@@ -121,16 +170,20 @@ export class Controller {
       options.appearance,
       options.callbacks,
       options.transport ?? Ask.fetchTransport,
+      options.debugTransport ?? Debug.fetchDebug,
     );
     options.callbacks.problem(problem);
     // Keys (tools, ⌘K) go to the board straight away.
     controller.sketcher.root.focus({ preventScroll: true });
     controller.runOnOpen();
+    controller.updateWires();
     return controller;
   }
 
   destroy(): void {
     this.destroyed = true;
+    this.debugAbort?.abort();
+    clearTimeout(this.autoTimer);
     clearTimeout(this.writeTimer);
     clearTimeout(this.saveTimer);
     this.unsubscribe();
@@ -139,10 +192,121 @@ export class Controller {
     this.sketcher.destroy();
   }
 
-  /** Selects a card and asks Claude to fix its error. */
+  // MARK: Debugging
+
+  /**
+   * Sends the Debug agent to work in the notebook's kernel: on what the person wrote, plus every
+   * cell failing right now. One run at a time; a new one replaces a run in progress.
+   */
+  debug(
+    note: string,
+    {
+      auto = false,
+      errors = this.failing,
+    }: { auto?: boolean; errors?: readonly Debug.CellError[] } = {},
+  ): void {
+    if (this.destroyed) return;
+    this.debugAbort?.abort();
+    const abort = new AbortController();
+    this.debugAbort = abort;
+    const about =
+      note.trim() ||
+      (errors.length > 0
+        ? `${errors.map((e) => e.cell).join(", ")} ${errors.length > 1 ? "fail" : "fails"}`
+        : "Looking for problems");
+    let steps: string[] = [];
+    const show = (kind: Debug.DebugRun["kind"], summary: string | null = null) => {
+      if (this.debugAbort !== abort && kind === "running") return;
+      this.debugState = { kind, auto, about, steps, summary };
+      this.callbacks.debug(this.debugState);
+    };
+    show("running");
+    const path =
+      this.notebookState()?.notebook?.path ??
+      this.notebookState()?.notebook?.name ??
+      "";
+    this.debugTransport(
+      { path, note, errors: errors.map(({ cell, error }) => ({ cell, error })), auto },
+      abort.signal,
+      (event) => {
+        if (event.type === "done") return;
+        steps = [...steps, event.text].slice(-40);
+        show("running");
+      },
+    ).then(
+      (done) => {
+        if (this.debugAbort !== abort) return;
+        this.debugAbort = null;
+        show(done.ok ? "done" : "failed", done.summary);
+        // Whatever still fails after this run gets looked at again (up to the attempt limit).
+        this.scheduleAutoDebug();
+      },
+      (error) => {
+        if (this.debugAbort !== abort) return;
+        this.debugAbort = null;
+        show(
+          abort.signal.aborted ? "stopped" : "failed",
+          abort.signal.aborted ? "Stopped." : message(error),
+        );
+      },
+    );
+  }
+
+  /** Stops the Debug agent. */
+  stopDebug(): void {
+    const abort = this.debugAbort;
+    if (!abort) return;
+    this.debugAbort = null;
+    abort.abort();
+    if (this.debugState.kind === "running") {
+      this.debugState = { ...this.debugState, kind: "stopped", summary: "Stopped." };
+      this.callbacks.debug(this.debugState);
+    }
+  }
+
+  dismissDebug(): void {
+    if (this.debugAbort) return;
+    this.debugState = { kind: "idle" };
+    this.callbacks.debug(this.debugState);
+  }
+
+  /**
+   * The view reports the cells failing now (with their code, so a fix that changed the code
+   * counts as a new attempt). New failures send the agent after a moment, unless it's busy.
+   */
+  reportErrors(errors: readonly (Debug.CellError & { code: string })[]): void {
+    this.failing = errors;
+    const failing = new Set(errors.map((e) => e.cell));
+    // A cell that works again starts over.
+    for (const cell of this.autoAttempts.keys())
+      if (!failing.has(cell)) this.autoAttempts.delete(cell);
+    this.scheduleAutoDebug();
+  }
+
+  private scheduleAutoDebug(): void {
+    clearTimeout(this.autoTimer);
+    if (!this.autoDebug || this.debugAbort || this.destroyed) return;
+    if (Debug.autoTargets(this.failing, this.autoSeen, this.autoAttempts).length === 0)
+      return;
+    this.autoTimer = window.setTimeout(() => {
+      this.autoTimer = 0;
+      if (!this.autoDebug || this.debugAbort || this.destroyed) return;
+      // Asks still running write cells that may fail for a moment; wait for them.
+      if (this.sketcher.isConverting) return this.scheduleAutoDebug();
+      const targets = Debug.autoTargets(this.failing, this.autoSeen, this.autoAttempts);
+      if (targets.length === 0) return;
+      for (const t of targets) {
+        this.autoSeen.add(t.key);
+        this.autoAttempts.set(t.cell, (this.autoAttempts.get(t.cell) ?? 0) + 1);
+      }
+      this.debug("", { auto: true, errors: targets });
+    }, AUTO_DEBUG_DELAY);
+  }
+
+  /** The Debug agent on one card's error. */
   fix(id: string, error: string): void {
-    this.sketcher.setSelection([id]);
-    void this.sketcher.ask(`This cell fails with the error below. Fix it.\n\n${error}`);
+    const item = this.sketcher.getEmbeds().find((e) => e.id === id);
+    this.debug("", { errors: item ? [{ cell: item.ref, error }] : this.failing });
   }
 
   /** Brings back a card's cell from the code the board kept. */
@@ -178,12 +342,12 @@ export class Controller {
   }
 
   private changed(drawing: Drawing): void {
-    const prev = this.embeds;
-    this.embeds = drawing.embeds;
+    const prev = this.owners;
+    this.owners = ownersOf(drawing.embeds, drawing.links);
     const cells = this.cellsByName();
     const plan = reconcile(
       prev,
-      drawing.embeds,
+      this.owners,
       cells,
       (name) => name === Board.CELL_NAME,
     );
@@ -194,7 +358,9 @@ export class Controller {
       this.applying = false;
     }
     for (const { id, ref } of plan.renames) {
-      this.sketcher.updateEmbed(id, { ref }, { undoable: false, name: "Rename" });
+      const helper = helperOf(id);
+      if (helper) this.renameHelper(helper.link, helper.name, ref);
+      else this.sketcher.updateEmbed(id, { ref }, { undoable: false, name: "Rename" });
     }
     if (plan.run.length > 0) void this.runCells(plan.run);
     this.scheduleWrite();
@@ -242,17 +408,27 @@ export class Controller {
       Board.decode(code).then(
         (drawing) => {
           if (this.destroyed || this.written !== code) return;
-          this.embeds = drawing.embeds;
+          this.owners = ownersOf(drawing.embeds, drawing.links);
           this.sketcher.setDrawing(drawing);
         },
         () => {},
       );
       return;
     }
+    const drawing = this.sketcher.getDrawing();
     for (const { id, code: fresh } of staleCode(
-      this.sketcher.getEmbeds(),
+      ownersOf(drawing.embeds, drawing.links),
       this.cellsByName(),
     )) {
+      const helper = helperOf(id);
+      if (helper) {
+        this.patchHelpers(
+          helper.link,
+          (h) => (h.name === helper.name ? { ...h, code: fresh } : h),
+          "Sync Code",
+        );
+        continue;
+      }
       const item = this.sketcher.getEmbeds().find((e) => e.id === id)!;
       this.sketcher.updateEmbed(
         id,
@@ -260,6 +436,29 @@ export class Controller {
         { undoable: false, name: "Sync Code" },
       );
     }
+  }
+
+  private renameHelper(linkId: string, from: string, to: string): void {
+    this.patchHelpers(
+      linkId,
+      (h) => (h.name === from ? { ...h, name: to } : h),
+      "Rename",
+    );
+  }
+
+  /** Changes a link's helpers in step with the notebook (not something to undo). */
+  private patchHelpers(
+    linkId: string,
+    patch: (helper: Ask.HelperCell) => Ask.HelperCell,
+    name: string,
+  ): void {
+    const link = this.sketcher.getLinks().find((l) => l.id === linkId);
+    if (!link) return;
+    this.sketcher.updateLink(
+      linkId,
+      { data: { ...link.data, helpers: helpersOf(link).map(patch) } },
+      { undoable: false, name },
+    );
   }
 
   // MARK: Asking
@@ -276,11 +475,7 @@ export class Controller {
         context: request.context,
         size: request.size,
         cells,
-        variables: Object.values(state?.variables ?? {}).map((v) => ({
-          name: v.name,
-          type: v.type,
-          preview: v.preview,
-        })),
+        variables: this.variables(state),
         target,
         selected: request.embeds.map((e) => e.ref),
         arrows: request.arrows.map((a) => ({
@@ -345,6 +540,224 @@ export class Controller {
         prompt: request.prompt,
       },
     };
+  }
+
+  // MARK: Connecting
+
+  /** A wire from one card to another: Claude rewrites the sink (and maybe adds helper cells). */
+  private async connect(request: ConnectRequest): Promise<ConnectResult> {
+    const state = this.notebookState();
+    const cells = this.cellContexts(state);
+    const source = cells.find((c) => c.name === request.from.ref);
+    const sink = cells.find((c) => c.name === request.to.ref);
+    if (!source || !sink) {
+      return {
+        kind: "none",
+        message: `The cell \`${(source ? request.to : request.from).ref}\` isn't in the notebook any more. Bring it back first.`,
+      };
+    }
+    const helpers = request.link ? helpersOf(request.link) : [];
+    const answer = await Ask.runConnect(
+      {
+        prompt: request.prompt,
+        context: request.context,
+        source,
+        sink,
+        cells,
+        variables: this.variables(state),
+        helpers,
+        mode: "connect",
+      },
+      this.transport,
+      request.signal,
+      (name) => this.nameTaken(name),
+    );
+    // Helper names the notebook doesn't have yet (the connection's own ones can stay).
+    const own = new Set(helpers.map((h) => h.name));
+    const used = new Set<string>();
+    const fresh = answer.helpers
+      .filter((h) => h.code.trim())
+      .map((h) => {
+        let name = Ask.cellName(h.name);
+        if (!own.has(name) || used.has(name))
+          name = freshName(
+            name,
+            (n) => used.has(n) || (!own.has(n) && this.nameTaken(n)),
+          );
+        used.add(name);
+        return { name, code: h.code };
+      });
+    const before = request.link?.data ?? {};
+    const sourceCode = answer.source_code.trim() ? answer.source_code : null;
+    const updates: AskSideUpdate[] = [
+      {
+        id: request.to.id,
+        data: {
+          ...request.to.data,
+          code: answer.sink_code,
+          askId: crypto.randomUUID(),
+          prompt: request.prompt,
+        },
+      },
+      ...(sourceCode
+        ? [
+            {
+              id: request.from.id,
+              data: {
+                ...request.from.data,
+                code: sourceCode,
+                askId: crypto.randomUUID(),
+              },
+            },
+          ]
+        : []),
+    ];
+    return {
+      kind: "link",
+      label: answer.label.trim(),
+      updates,
+      data: {
+        askId: crypto.randomUUID(),
+        prompt: request.prompt,
+        helpers: fresh,
+        // What disconnecting puts back: the code from before the first connection, if the cells
+        // still hold what this one wrote.
+        sinkBefore: Predicate.isString(before.sinkBefore)
+          ? before.sinkBefore
+          : sink.code,
+        sinkCode: answer.sink_code,
+        sourceBefore: Predicate.isString(before.sourceBefore)
+          ? before.sourceBefore
+          : sourceCode
+            ? source.code
+            : null,
+        sourceCode:
+          sourceCode ??
+          (Predicate.isString(before.sourceCode) ? before.sourceCode : null),
+      },
+    };
+  }
+
+  /**
+   * A link deleted on its own: its helper cells go with it (see reconcile), and the sink goes back
+   * to its code from before the connection. If the sink was changed since, Claude takes the
+   * connection out of it instead.
+   */
+  private async disconnect(
+    link: LinkItem,
+    signal: AbortSignal,
+  ): Promise<AskSideUpdate[]> {
+    const embeds = this.sketcher.getEmbeds();
+    const from = embeds.find((e) => e.id === link.from);
+    const to = embeds.find((e) => e.id === link.to);
+    const data = link.data ?? {};
+    const updates: AskSideUpdate[] = [];
+    if (
+      from &&
+      Predicate.isString(data.sourceBefore) &&
+      codeOf(from) === data.sourceCode
+    ) {
+      updates.push({
+        id: from.id,
+        data: { ...from.data, code: data.sourceBefore, askId: crypto.randomUUID() },
+      });
+    }
+    if (!to || !Predicate.isString(data.sinkBefore)) return updates;
+    if (codeOf(to) === data.sinkCode) {
+      updates.push({
+        id: to.id,
+        data: { ...to.data, code: data.sinkBefore, askId: crypto.randomUUID() },
+      });
+      return updates;
+    }
+    const state = this.notebookState();
+    const cells = this.cellContexts(state);
+    const source = from && cells.find((c) => c.name === from.ref);
+    const sink = cells.find((c) => c.name === to.ref);
+    if (!source || !sink) return updates;
+    const answer = await Ask.runConnect(
+      {
+        prompt: "",
+        context: "",
+        source,
+        sink,
+        cells,
+        variables: this.variables(state),
+        helpers: helpersOf(link),
+        mode: "disconnect",
+      },
+      this.transport,
+      signal,
+    );
+    updates.push({
+      id: to.id,
+      data: { ...to.data, code: answer.sink_code, askId: crypto.randomUUID() },
+    });
+    return updates;
+  }
+
+  /** What a card's cell offers other cells: its globals, with their values when the kernel has them. */
+  private describeEmbed(item: EmbedItem): EmbedOutput[] {
+    const state = this.notebookState();
+    const cell = this.cellContexts(state).find((c) => c.name === item.ref);
+    if (!cell) return [];
+    const variables = new Map(this.variables(state).map((v) => [v.name, v]));
+    return cell.defs
+      .filter((name) => !name.startsWith("_"))
+      .map((name) => {
+        const v = variables.get(name);
+        const detail = [v?.type, v?.preview].filter(Boolean).join(" = ");
+        return {
+          name,
+          detail: detail.length > 40 ? `${detail.slice(0, 39)}…` : detail || undefined,
+        };
+      });
+  }
+
+  /**
+   * Tells the board which cards depend on which, once marimo has analysed the notebook as it is
+   * now. While edits are on their way the analysis is stale, and the wires stay as they were.
+   */
+  private updateWires(): void {
+    if (this.destroyed) return;
+    const draft = this.registry.get(this.document.state);
+    const state = this.notebookState();
+    const analysis = state?.analysis;
+    const doc = draft.document;
+    if (
+      !analysis ||
+      !doc ||
+      draft.dirty ||
+      analysis.document_etag !== state?.document?.etag
+    )
+      return;
+    const refs = this.sketcher.getEmbeds().map((e) => e.ref);
+    const key = `${analysis.document_etag}|${refs.join(",")}`;
+    if (key === this.wiresKey) return;
+    this.wiresKey = key;
+    const flow = [...doc.cells.values()].flatMap((cell) => {
+      const a = analysis.cells[cell.id];
+      return a && cell.name !== Board.CELL_NAME && cell.name !== "_"
+        ? [{ name: cell.name, defs: a.defs, refs: a.refs }]
+        : [];
+    });
+    this.sketcher.setWires(dataflow(flow, new Set(refs)));
+  }
+
+  private nameTaken(name: string): boolean {
+    return (
+      name === Board.CELL_NAME ||
+      this.cellsByName().has(name) ||
+      this.sketcher.getEmbeds().some((e) => e.ref === name)
+    );
+  }
+
+  private variables(state: Notebook.State | null): Ask.VariableContext[] {
+    return Object.values(state?.variables ?? {}).map((v) => ({
+      name: v.name,
+      type: v.type,
+      preview: v.preview,
+    }));
   }
 
   private cellContexts(state: Notebook.State | null): Ask.CellContext[] {

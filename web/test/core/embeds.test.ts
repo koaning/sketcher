@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { decodeFragment, encodeFragment, parseDrawing, serializeDrawing } from "../../src/core/codec";
 import {
-  arrowLinks, boundsOfIDs, embedding, fragment, inserting, refiningEmbed, removing, revertingEmbedToInk, scaling, translating,
-  updatingEmbed,
+  arrowLinks, boundsOfIDs, embedding, fragment, inserting, linking, refiningEmbed, removing, revertingEmbedToInk, scaling, translating,
+  updatingEmbed, updatingLink,
 } from "../../src/core/edits";
+import { pointOnWire, wireAt, wireCurve, wireHeading } from "../../src/core/wires";
 import { embedAt, embedsInLasso } from "../../src/core/hitTest";
 import { type Drawing, EMBED_HEADER, contentBounds, embedBounds, emptyDrawing, isEmpty } from "../../src/core/model";
 import { embedItem, line, p, stroke } from "../helpers";
@@ -113,5 +114,72 @@ describe("embeds", () => {
     expect(embedAt(p(110, 100 + EMBED_HEADER * 2 + 1), [e])).toEqual({ id: e.id, part: "body" });
     expect(embedAt(p(99, 150), [e])).toBeNull();
     expect(embedAt(p(99, 150), [e], 2)).not.toBeNull();
+  });
+});
+
+describe("links", () => {
+  const board = () => {
+    const slider = embedItem("slider", p(0, 0), { w: 300, h: 100 });
+    const chart = embedItem("chart", p(600, 0), { w: 300, h: 200 });
+    const made = linking({ ...emptyDrawing(), embeds: [slider, chart] }, slider.id, chart.id, { label: "amplitude", data: { askId: "1" } })!;
+    return { slider, chart, drawing: made.drawing, id: made.id };
+  };
+
+  test("connect two different cards that are on the board", () => {
+    const { slider, chart, drawing } = board();
+    expect(drawing.links).toEqual([{ id: expect.any(String), from: slider.id, to: chart.id, label: "amplitude", data: { askId: "1" } }]);
+    expect(linking(drawing, slider.id, slider.id, { label: "", data: null })).toBeNull();
+    expect(linking(drawing, slider.id, "nope", { label: "", data: null })).toBeNull();
+  });
+
+  test("round trip, and boards whose links lost an end drop them", () => {
+    const { drawing } = board();
+    expect(parseDrawing(serializeDrawing(drawing))).toEqual(drawing);
+    const json = JSON.parse(serializeDrawing(drawing));
+    json.embeds = json.embeds.slice(0, 1);
+    expect(parseDrawing(JSON.stringify(json)).links).toEqual([]);
+  });
+
+  test("removing or reverting a card removes its links; removing a link leaves the cards", () => {
+    const { slider, chart, drawing, id } = board();
+    expect(removing(drawing, new Set([chart.id])).links).toEqual([]);
+    expect(removing(drawing, new Set([id])).embeds).toHaveLength(2);
+    expect(removing(drawing, new Set([id])).links).toEqual([]);
+    const withInk = { ...drawing, embeds: drawing.embeds.map((e) => (e.id === slider.id ? { ...e, ink: [line(p(0, 0), p(9, 9))] } : e)) };
+    expect(revertingEmbedToInk(withInk, slider.id)!.drawing.links).toEqual([]);
+    expect(updatingLink(drawing, id, { label: "freq" }).links[0]).toMatchObject({ label: "freq", data: { askId: "1" } });
+  });
+
+  test("copying both cards takes the link along, and pasting connects the copies", () => {
+    const { slider, chart, drawing } = board();
+    expect(fragment(drawing, new Set([slider.id])).links).toBeUndefined();
+    const both = fragment(drawing, new Set([slider.id, chart.id]));
+    expect(both.links).toHaveLength(1);
+    const copied = decodeFragment(JSON.parse(JSON.stringify(encodeFragment(both))));
+    const { drawing: pasted, ids } = inserting(drawing, copied, { dx: 0, dy: 400 });
+    expect(pasted.links).toHaveLength(2);
+    const copy = pasted.links[1];
+    expect(ids.has(copy.from) && ids.has(copy.to)).toBe(true);
+    expect(pasted.embeds.find((e) => e.id === copy.from)!.ref).toBe("slider");
+  });
+});
+
+describe("wires", () => {
+  test("leave the facing sides of the cards and can be hit along the way", () => {
+    const a = { x: 0, y: 0, w: 200, h: 100 }, b = { x: 500, y: 0, w: 200, h: 100 };
+    const curve = wireCurve(a, b);
+    expect(curve.a).toEqual(p(200, 50));
+    expect(curve.b).toEqual(p(500, 50));
+    expect(wireHeading(curve).x).toBeCloseTo(1, 1);
+    const below = wireCurve(a, { x: 0, y: 400, w: 200, h: 100 });
+    expect(below.a).toEqual(p(100, 100));
+    expect(below.b).toEqual(p(100, 400));
+    const mid = pointOnWire(curve, 0.5);
+    const wires = [{ curve, name: "x" }];
+    expect(wireAt(mid, wires, 6)?.name).toBe("x");
+    expect(wireAt(p(mid.x, mid.y + 40), wires, 6)).toBeNull();
+    // Inside a card, the click is the card's.
+    expect(wireAt(p(196, 50), wires, 6)).not.toBeNull();
+    expect(wireAt(p(196, 50), wires, 6, [a, b])).toBeNull();
   });
 });

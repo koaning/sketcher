@@ -19,6 +19,9 @@ MOKU_REPO=https://github.com/marimo-team/moku.git
 MOKU_REV=4aeda97060a8e4fe9136059eb1efd6d4840b8555
 CMD=${1:-dev}
 MOKU=${MOKU_DIR:-$REPO/.moku}
+# Everything runs on Python 3.14: moku's setup, the marimo server, and (through drawing.py's
+# requires-python) the notebook's kernel, so wheels cached for one fit the others.
+export UV_PYTHON=3.14
 
 need() {
   command -v "$1" >/dev/null 2>&1 && return

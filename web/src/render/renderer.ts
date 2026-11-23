@@ -1,9 +1,10 @@
 // Board drawing shared by the live canvas and PNG export. The context is in canvas coordinates.
 import { type Rect, union } from "../core/geometry";
-import { type Drawing, EMBED_HEADER, type EmbedItem, type Stroke, embedBounds, strokeBounds } from "../core/model";
+import { type Drawing, EMBED_HEADER, type EmbedItem, type RGBA, type Stroke, embedBounds, strokeBounds } from "../core/model";
 import { drawMath } from "../math/mathRenderer";
 import { smoothPath } from "../core/smoothing";
 import { type Theme, css, sameColor } from "../core/theme";
+import { type WireCurve, pointOnWire, wireCurve, wireHeading } from "../core/wires";
 
 /** A stroke and its smoothed path, in canvas coordinates. */
 export interface Item {
@@ -136,9 +137,76 @@ export function drawEmbedPlaceholder(ctx: Ctx, item: EmbedItem, theme: Theme): v
   ctx.restore();
 }
 
-/** Every layer: math first, then embeds (as placeholders), ink on top. */
+export interface WireStyle {
+  color: RGBA;
+  /** Line width in canvas units. */
+  width: number;
+  /** Dash pattern in canvas units, if dashed. */
+  dash?: number[];
+  dashOffset?: number;
+  /** Shown in a chip halfway along. */
+  label?: string;
+  /** Canvas units per view point, for the chip's text and padding. */
+  px: number;
+  paper: RGBA;
+}
+
+/** A wire between two cards: the curve, an arrowhead at its end, and an optional label chip. */
+export function drawWire(ctx: Ctx, curve: WireCurve, style: WireStyle): void {
+  const { color, width, px } = style;
+  ctx.save();
+  ctx.strokeStyle = css(color);
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.setLineDash(style.dash ?? []);
+  ctx.lineDashOffset = style.dashOffset ?? 0;
+  ctx.beginPath();
+  ctx.moveTo(curve.a.x, curve.a.y);
+  ctx.bezierCurveTo(curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.b.x, curve.b.y);
+  ctx.stroke();
+  // Arrowhead.
+  const d = wireHeading(curve);
+  const size = Math.max(7 * px, width * 3.5);
+  const back = { x: curve.b.x - d.x * size, y: curve.b.y - d.y * size };
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(curve.b.x, curve.b.y);
+  ctx.lineTo(back.x - d.y * size * 0.55, back.y + d.x * size * 0.55);
+  ctx.lineTo(back.x + d.y * size * 0.55, back.y - d.x * size * 0.55);
+  ctx.closePath();
+  ctx.fillStyle = css(color);
+  ctx.fill();
+  if (style.label) {
+    const mid = pointOnWire(curve, 0.5);
+    const text = style.label.length > 48 ? `${style.label.slice(0, 47)}…` : style.label;
+    ctx.font = `500 ${11 * px}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+    const w = ctx.measureText(text).width + 12 * px, h = 18 * px;
+    ctx.beginPath();
+    ctx.roundRect(mid.x - w / 2, mid.y - h / 2, w, h, h / 2);
+    ctx.fillStyle = css(style.paper);
+    ctx.fill();
+    ctx.lineWidth = Math.max(px, width * 0.6);
+    ctx.strokeStyle = css(color);
+    ctx.stroke();
+    ctx.fillStyle = css(color);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, mid.x, mid.y + 0.5 * px);
+  }
+  ctx.restore();
+}
+
+/** Every layer: math first, then embeds (as placeholders) and the links between them, ink on top. */
 export function drawLayers(ctx: Ctx, drawing: Drawing, theme: Theme): void {
   for (const item of drawing.math) drawMath(ctx, item, theme);
   for (const item of drawing.embeds) drawEmbedPlaceholder(ctx, item, theme);
+  const byID = new Map(drawing.embeds.map((e) => [e.id, e]));
+  for (const link of drawing.links ?? []) {
+    const from = byID.get(link.from), to = byID.get(link.to);
+    if (!from || !to) continue;
+    drawWire(ctx, wireCurve(embedBounds(from), embedBounds(to)), {
+      color: theme.palette[1], width: 2, label: link.label || undefined, px: 1, paper: theme.paper,
+    });
+  }
   drawInk(ctx, drawing.strokes.map((stroke) => ({ stroke, path: pathFor(stroke) })), theme);
 }

@@ -175,3 +175,151 @@ Vitest.test("host errors and malformed answers explain themselves", async () => 
     Ask.run(request(), async () => reply({ code: 1 }), signal),
   ).rejects.toThrow("wasn't a cell");
 });
+
+const slider = {
+  name: "amp",
+  code: "amp = mo.ui.slider(0, 10)\namp",
+  defs: ["amp"],
+  refs: ["mo"],
+};
+const chart = {
+  name: "chart",
+  code: "_x = np.arange(10)\nalt.Chart()",
+  defs: [],
+  refs: ["np", "alt"],
+};
+const connect = (overrides: Partial<Ask.ConnectRequest> = {}): Ask.ConnectRequest => ({
+  prompt: "scale the samples by it",
+  context: "iVBOR",
+  source: slider,
+  sink: chart,
+  cells: [
+    { name: "setup", code: "import numpy as np", defs: ["np"], refs: [] },
+    slider,
+    chart,
+  ],
+  variables: [{ name: "amp", type: "UISlider", preview: "3" }],
+  helpers: [],
+  mode: "connect",
+  ...overrides,
+});
+const connectAnswer = (
+  overrides: Partial<Ask.ConnectAnswer> = {},
+): Ask.ConnectAnswer => ({
+  sink_code: "alt.Chart(samples)",
+  source_code: "",
+  helpers: [
+    { name: "samples", code: "samples = np.random.normal(scale=amp.value, size=500)" },
+  ],
+  label: "amp via samples",
+  defines: ["samples"],
+  ...overrides,
+});
+
+Vitest.test(
+  "a connect request names the source and sink and shows both in full",
+  () => {
+    const text = Ask.describeConnect(connect());
+    Vitest.expect(text).toContain("Request: scale the samples by it");
+    Vitest.expect(text).toContain(
+      "from the cell `amp` (the source) to the cell `chart` (the sink)",
+    );
+    Vitest.expect(text).toContain("The source defines: amp.");
+    Vitest.expect(text).toContain("Sink `chart`:\n```python\n_x = np.arange(10)");
+    Vitest.expect(text).toMatch(/Globals of other cells \(.*\): np\n/);
+    Vitest.expect(Ask.describeConnect(connect({ prompt: "" }))).toContain(
+      "Request: (none: pick",
+    );
+    const again = Ask.describeConnect(
+      connect({ helpers: [{ name: "samples", code: "samples = 1" }] }),
+    );
+    Vitest.expect(again).toContain(
+      "The connection has these helper cells now: `samples`",
+    );
+    Vitest.expect(again).toContain("Helper `samples`:");
+    Vitest.expect(Ask.describeConnect(connect({ mode: "disconnect" }))).toContain(
+      "Mode: disconnect.",
+    );
+  },
+);
+
+Vitest.test(
+  "a connection must read from the source, through a helper if need be",
+  () => {
+    Vitest.expect(Ask.connectProblem(connectAnswer(), connect())).toBeNull();
+    Vitest.expect(
+      Ask.connectProblem(
+        connectAnswer({ helpers: [], sink_code: "alt.Chart()" }),
+        connect(),
+      ),
+    ).toContain("Nothing reads from `amp`");
+    // A source with no global of its own can get one.
+    const unnamed = connect({ source: { ...slider, defs: [] } });
+    Vitest.expect(
+      Ask.connectProblem(
+        connectAnswer({
+          source_code: "amp = mo.ui.slider(0, 10)\namp",
+          defines: ["amp", "samples"],
+        }),
+        unnamed,
+      ),
+    ).toBeNull();
+  },
+);
+
+Vitest.test(
+  "helper names must be free, and nothing may redefine another cell's globals",
+  () => {
+    Vitest.expect(
+      Ask.connectProblem(connectAnswer(), connect(), (n) => n === "samples"),
+    ).toContain("A cell called `samples` already exists");
+    // Unless it's one of the connection's own helpers.
+    Vitest.expect(
+      Ask.connectProblem(
+        connectAnswer(),
+        connect({ helpers: [{ name: "samples", code: "samples = 1" }] }),
+        (n) => n === "samples",
+      ),
+    ).toBeNull();
+    Vitest.expect(
+      Ask.connectProblem(
+        connectAnswer({ helpers: [{ name: "import", code: "x = amp.value" }] }),
+        connect(),
+      ),
+    ).toContain("isn't a usable helper cell name");
+    Vitest.expect(
+      Ask.connectProblem(connectAnswer({ defines: ["np", "samples"] }), connect()),
+    ).toContain("`np`");
+  },
+);
+
+Vitest.test("disconnecting must leave the sink without the source", () => {
+  const request = connect({ mode: "disconnect" });
+  Vitest.expect(
+    Ask.connectProblem(connectAnswer({ sink_code: "alt.Chart(amp.value)" }), request),
+  ).toContain("still reads `amp`");
+  Vitest.expect(
+    Ask.connectProblem(connectAnswer({ sink_code: "alt.Chart(3)" }), request),
+  ).toBeNull();
+});
+
+Vitest.test(
+  "connecting retries once when the answer doesn't read the source",
+  async () => {
+    const replies = [
+      connectAnswer({ helpers: [], sink_code: "alt.Chart()" }),
+      connectAnswer(),
+    ];
+    const sent: { text: string; mode?: string }[] = [];
+    const answer = await Ask.runConnect(
+      connect(),
+      async (body) => (sent.push(body), reply(replies[sent.length - 1])),
+      new AbortController().signal,
+    );
+    Vitest.expect(answer.helpers.map((h) => h.name)).toEqual(["samples"]);
+    Vitest.expect(sent.map((b) => b.mode)).toEqual(["connect", "connect"]);
+    Vitest.expect(sent[1].text).toContain(
+      "Your previous answer had a problem: Nothing reads from `amp`",
+    );
+  },
+);

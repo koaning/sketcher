@@ -39,6 +39,8 @@ export interface EmbedLayerEvents {
   fit(id: string, size: { w: number; h: number }): void;
   /** A wheel event over a card that the card doesn't scroll. */
   wheel(e: WheelEvent): void;
+  /** The pointer went over a card (its ID), or left it (null). */
+  hover(id: string | null): void;
 }
 
 export class EmbedLayer {
@@ -115,6 +117,8 @@ export class EmbedLayer {
     // What happens in a card stays there: typing in a widget mustn't switch tools or delete the
     // selection, and pasting into it mustn't paste ink.
     for (const type of ["keydown", "keyup", "copy", "cut", "paste"]) el.addEventListener(type, (e) => e.stopPropagation());
+    el.addEventListener("pointerenter", () => this.events.hover(card.item.id));
+    el.addEventListener("pointerleave", () => this.events.hover(null));
     content.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
       if (this.active !== item.id) {

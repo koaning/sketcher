@@ -1,5 +1,6 @@
-// The moku drawing notebook's dev-server route: POST /__sketcher/ask {png, context, text} runs `claude -p`
-// with fixed arguments (moku/ask.json) and returns its raw output. The browser builds the text
+// The moku drawing notebook's dev-server route: POST /__sketcher/ask {png, context, text, mode} runs
+// `claude -p` with fixed arguments (moku/ask.json) and returns its raw output. `mode` picks the
+// instructions: "cell" (the default) turns a sketch into a cell, "connect" wires two cells together. The browser builds the text
 // and parses the answer (see moku/plugin/ask.ts), as the board's LaTeX conversion does.
 //
 // Every ask is logged: one line in the terminal, and the whole exchange (what Claude was told,
@@ -11,12 +12,21 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Reply, claudeArgs, jsonRoute, spawnClaude } from "../../web/vite/claudeBridge.ts";
+import { addDebugRoute } from "./debugBridge.ts";
 
 const config = JSON.parse(readFileSync(new URL("../ask.json", import.meta.url), "utf8")) as {
   systemPrompt: string;
   schema: string;
   timeoutSeconds: number;
+  connect: { systemPrompt: string; schema: string };
 };
+
+/** The instructions for each mode. Nothing else from the request reaches Claude's arguments. */
+const MODES = {
+  cell: { systemPrompt: config.systemPrompt, schema: config.schema },
+  connect: config.connect,
+} as const;
+type Mode = keyof typeof MODES;
 
 /** The Sketcher checkout this file lives in. */
 const repo = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), "../.."));
@@ -27,6 +37,8 @@ export const ASK_ROUTE = "/__sketcher/ask";
 interface Server {
   middlewares: { use(path: string, handler: ReturnType<typeof jsonRoute>): void };
 }
+
+/** The Debug route lives in debugBridge.ts; this plugin installs it too. */
 
 /** A Vite plugin (dev server only) that adds {@link ASK_ROUTE}. */
 export function sketcherAsk() {
@@ -41,26 +53,38 @@ export function sketcherAsk() {
       return { server: { fs: { allow: [...(user.server?.fs?.allow ?? [moku]), repo] } } };
     },
     configureServer(server: Server) {
+      addDebugRoute(server, () => moku);
       server.middlewares.use(
         ASK_ROUTE,
-        jsonRoute(async ({ png, context, text }) => {
-          if (typeof png !== "string" || typeof context !== "string" || typeof text !== "string") {
+        jsonRoute(async ({ png, context, text, mode = "cell" }) => {
+          if (
+            typeof png !== "string" || typeof context !== "string" || typeof text !== "string" ||
+            typeof mode !== "string" || !Object.hasOwn(MODES, mode)
+          ) {
             return { error: "failed", message: "Bad request" };
           }
+          const { schema, systemPrompt } = MODES[mode as Mode];
           const started = Date.now();
           const reply = await spawnClaude({
-            args: claudeArgs({ schema: config.schema, systemPrompt: config.systemPrompt, model: process.env.SKETCHER_ASK_MODEL }),
-            content: [
-              { type: "text", text: "The selection (what to replace):" },
-              { type: "image", source: { type: "base64", media_type: "image/png", data: png } },
-              { type: "text", text: "The whole board, the selection outlined in dashed blue:" },
-              { type: "image", source: { type: "base64", media_type: "image/png", data: context } },
-              { type: "text", text },
-            ],
+            args: claudeArgs({ schema, systemPrompt, model: process.env.SKETCHER_ASK_MODEL }),
+            content:
+              mode === "connect"
+                ? [
+                    { type: "text", text: "The whole board, the two cards being connected outlined in dashed blue:" },
+                    { type: "image", source: { type: "base64", media_type: "image/png", data: context } },
+                    { type: "text", text },
+                  ]
+                : [
+                    { type: "text", text: "The selection (what to replace):" },
+                    { type: "image", source: { type: "base64", media_type: "image/png", data: png } },
+                    { type: "text", text: "The whole board, the selection outlined in dashed blue:" },
+                    { type: "image", source: { type: "base64", media_type: "image/png", data: context } },
+                    { type: "text", text },
+                  ],
             timeoutSeconds: config.timeoutSeconds,
           });
           try {
-            log(join(moku, "ask-logs"), { png, context, text, reply, seconds: (Date.now() - started) / 1000 });
+            log(join(moku, "ask-logs"), { png, context, text, reply, seconds: (Date.now() - started) / 1000, mode });
           } catch (error) {
             console.warn(`[sketcher] couldn't write the ask log: ${error}`);
           }
@@ -87,7 +111,7 @@ function result(stdout: string): Record<string, unknown> | null {
 /** Prints one line about an ask and writes the whole exchange next to its picture. */
 function log(
   dir: string,
-  { png, context, text, reply, seconds }: { png: string; context: string; text: string; reply: Reply; seconds: number },
+  { png, context, text, reply, seconds, mode }: { png: string; context: string; text: string; reply: Reply; seconds: number; mode: string },
 ): void {
   mkdirSync(dir, { recursive: true });
   // Keep the logs out of git and out of moku's format check (`scripts/moku.sh test`).
@@ -107,11 +131,13 @@ function log(
       : event?.is_error
         ? `failed: ${String(event.result ?? event.subtype)}`
         : answer
-          ? `${answer.action === "edit" ? "edited" : "wrote"} cell ${String(answer.name)}`
+          ? mode === "connect"
+            ? `connected (${String(answer.label) || "no label"}, ${Array.isArray(answer.helpers) ? answer.helpers.length : 0} helper cells)`
+            : `${answer.action === "edit" ? "edited" : "wrote"} cell ${String(answer.name)}`
           : `no answer (exit ${reply.status})`;
 
   const body = [
-    `# Ask${retry}: ${prompt}`,
+    `# ${mode === "connect" ? "Connect" : "Ask"}${retry}: ${prompt}`,
     "",
     `${new Date().toLocaleString()} · ${seconds.toFixed(1)} s · ${outcome}`,
     "",
@@ -121,6 +147,7 @@ function log(
     "",
     answer ? "```json\n" + JSON.stringify(answer, null, 2) + "\n```" : "(none)",
     ...(answer && typeof answer.code === "string" ? ["", "```python", answer.code, "```"] : []),
+    ...(answer && typeof answer.sink_code === "string" ? ["", "```python", answer.sink_code, "```"] : []),
     "",
     "## What Claude was told",
     "",
