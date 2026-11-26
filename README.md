@@ -14,6 +14,7 @@ A simple whiteboard for the Mac, inspired by the feel of Linea Sketch on iPad. I
 ## Run
 
 ```sh
+make deploy             # build, install to /Applications and launch (then it's in Launchpad and Spotlight)
 scripts/run.sh          # build build/Sketcher.app and open it
 swift test              # unit + in-process canvas tests
 SKETCHER_SNAPSHOT=$PWD/.context/screenshot.png swift test   # also render light/dark snapshots (used for docs/)
