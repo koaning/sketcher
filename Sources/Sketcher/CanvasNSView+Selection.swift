@@ -2,7 +2,7 @@ import AppKit
 import SketcherCore
 import SwiftUI
 
-/// Lasso selection, moving, clipboard, and "Convert to LaTeX".
+/// Lasso selection, moving, resizing, clipboard, and "Convert to LaTeX".
 extension CanvasNSView {
     // MARK: Selection queries
 
@@ -19,16 +19,21 @@ extension CanvasNSView {
         drawing.bounds(of: selection)
     }
 
+    /// Everything that can be selected: what's on the visible layers, plus all images.
+    var selectableIDs: Set<UUID> {
+        Set(visibleStrokes.map(\.id)).union(visibleMath.map(\.id)).union(drawing.images.map(\.id))
+    }
+
     /// Drops selected IDs that no longer exist or sit on a hidden layer.
     func pruneSelection() {
         guard !selection.isEmpty else { return }
-        let available = Set(visibleStrokes.map(\.id)).union(visibleMath.map(\.id))
+        let available = selectableIDs
         if !selection.isSubset(of: available) {
             selection.formIntersection(available)
         }
     }
 
-    /// How the selection is drawn while it is being moved or scaled (canvas coordinates).
+    /// How the selection is drawn while it is being moved, scaled or rotated (canvas coordinates).
     var selectionPreviewTransform: CGAffineTransform {
         if moveAnchor != nil {
             return CGAffineTransform(translationX: moveOffset.dx, y: moveOffset.dy)
@@ -38,7 +43,33 @@ extension CanvasNSView {
                 .scaledBy(x: scaleFactor, y: scaleFactor)
                 .translatedBy(x: -anchor.x, y: -anchor.y)
         }
+        if let c = rotateCenter {
+            return CGAffineTransform(translationX: c.x, y: c.y)
+                .rotated(by: rotateDelta)
+                .translatedBy(x: -c.x, y: -c.y)
+        }
         return .identity
+    }
+
+    var isInSelectionGesture: Bool {
+        lasso != nil || moveAnchor != nil || scaleAnchor != nil || rotateCenter != nil
+    }
+
+    /// Gap between the selection and its outline, in view points.
+    static let selectionOutset: CGFloat = 6
+
+    /// The selection outline in canvas coordinates (top-left, top-right, bottom-right, bottom-left),
+    /// as it looks under `transform`, pushed out by `outset` view points. A lone image gets its own
+    /// (possibly rotated) box; anything else the axis-aligned bounds.
+    func selectionQuad(outset: CGFloat, transform t: CGAffineTransform = .identity) -> [CGPoint]? {
+        let o = outset / viewport.scale
+        if let image = singleSelectedImage {
+            let shown = image.applying(t)
+            return ImageItem.corners(of: shown.localRect.insetBy(dx: -o, dy: -o), through: shown.transform)
+        }
+        let b = selectionBounds.applying(t)
+        guard !b.isNull else { return nil }
+        return ImageItem.corners(of: b.insetBy(dx: -o, dy: -o), through: .identity)
     }
 
     /// A math item as it should be drawn mid-gesture. The font size stays put so the cached
@@ -51,11 +82,12 @@ extension CanvasNSView {
         return m
     }
 
-    /// Where the resize handle sits, in view coordinates.
+    /// Where the resize handle sits (the outline's bottom-right corner), in view coordinates.
     var resizeHandleCenter: CGPoint? {
-        guard !selection.isEmpty, tool == .select else { return nil }
-        let rect = viewport.toView(selectionBounds.applying(selectionPreviewTransform)).insetBy(dx: -6, dy: -6)
-        return CGPoint(x: rect.maxX, y: rect.maxY)
+        guard !selection.isEmpty, tool == .select, cropSession == nil,
+              let quad = selectionQuad(outset: Self.selectionOutset, transform: selectionPreviewTransform)
+        else { return nil }
+        return viewport.toView(quad[2])
     }
 
     static let resizeHandleRadius: CGFloat = 5
@@ -63,20 +95,32 @@ extension CanvasNSView {
     // MARK: Select tool gestures
 
     func selectMouseDown(at p: CGPoint, clickCount: Int) {
-        let slack = 4 / viewport.scale
-        if let handle = resizeHandleCenter {
-            let v = viewport.toView(p)
-            if hypot(v.x - handle.x, v.y - handle.y) <= Self.resizeHandleRadius + 6 {
-                beginScale(grabbing: p)
-                return
-            }
+        if cropSession != nil {
+            cropMouseDown(at: p)
+            return
         }
-        if clickCount >= 2, let id = HitTest.mathItem(at: p, in: visibleMath, slack: slack) {
+        let slack = 4 / viewport.scale
+        let v = viewport.toView(p)
+        if let handle = resizeHandleCenter, hypot(v.x - handle.x, v.y - handle.y) <= Self.resizeHandleRadius + 6 {
+            beginScale(grabbing: p)
+            return
+        }
+        if let knob = rotationKnobCenter, hypot(v.x - knob.x, v.y - knob.y) <= Self.resizeHandleRadius + 6 {
+            beginRotate(grabbing: p)
+            return
+        }
+        let mathHit = HitTest.mathItem(at: p, in: visibleMath, slack: slack)
+        if clickCount >= 2, let id = mathHit {
             selection = [id]
             editLatex(nil)
             return
         }
-        if !selection.isEmpty, selectionBounds.insetBy(dx: -8 / viewport.scale, dy: -8 / viewport.scale).contains(p) {
+        if clickCount >= 2, let id = HitTest.image(at: p, in: drawing.images) {
+            selection = [id]
+            cropImage(nil)
+            return
+        }
+        if let quad = selectionQuad(outset: 8), HitTest.contains(polygon: quad, point: p) {
             beginMove(at: p)
             return
         }
@@ -91,8 +135,12 @@ extension CanvasNSView {
         updateSelectionBar()
     }
 
-    func selectMouseDragged(to p: CGPoint) {
-        if let anchor = scaleAnchor {
+    func selectMouseDragged(to p: CGPoint, flags: NSEvent.ModifierFlags = []) {
+        if cropSession?.drag != nil {
+            cropMouseDragged(to: p)
+        } else if rotateCenter != nil {
+            continueRotate(to: p, flags: flags)
+        } else if let anchor = scaleAnchor {
             // Project the pointer onto the diagonal so the scale stays uniform.
             let d = CGVector(dx: scaleStartCorner.x - anchor.x, dy: scaleStartCorner.y - anchor.y)
             let lengthSq = d.dx * d.dx + d.dy * d.dy
@@ -113,7 +161,11 @@ extension CanvasNSView {
     }
 
     func selectMouseUp(at p: CGPoint) {
-        if let anchor = scaleAnchor {
+        if cropSession != nil {
+            cropMouseUp()
+        } else if rotateCenter != nil {
+            endRotate()
+        } else if let anchor = scaleAnchor {
             let factor = scaleFactor
             scaleAnchor = nil
             scaleFactor = 1
@@ -140,23 +192,29 @@ extension CanvasNSView {
         } else if let points = lasso {
             lasso = nil
             let box = points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
-            // A click (not a drag) just clears the selection.
             if max(box.width, box.height) * viewport.scale > 4 {
                 let strokes = HitTest.strokesInLasso(points, strokes: visibleStrokes)
                 let math = HitTest.mathItemsInLasso(points, items: visibleMath)
-                selection = Set(strokes).union(math)
+                let images = HitTest.imagesInLasso(points, items: drawing.images)
+                selection = Set(strokes).union(math).union(images)
+            } else if let id = HitTest.image(at: p, in: drawing.images) {
+                // A click (not a drag) on a picture selects it. Dragging over one lassos, so the
+                // ink drawn on top of it can still be selected.
+                selection = [id]
             }
+            // A click anywhere else leaves the selection cleared.
             needsDisplay = true
             updateSelectionBar()
         }
     }
 
-    /// Starts resizing about the selection's top-left corner. Measuring from the grab point
-    /// (not the exact corner) means the scale starts at 1 wherever on the handle you click.
+    /// Starts resizing about the selection's top-left corner (a lone image's own, even when rotated).
+    /// Measuring from the grab point (not the exact corner) means the scale starts at 1 wherever on
+    /// the handle you click.
     private func beginScale(grabbing p: CGPoint) {
         let b = selectionBounds
-        guard !b.isNull, b.width > 0 || b.height > 0 else { return }
-        scaleAnchor = CGPoint(x: b.minX, y: b.minY)
+        guard !b.isNull, b.width > 0 || b.height > 0, let quad = selectionQuad(outset: 0) else { return }
+        scaleAnchor = quad[0]
         scaleStartCorner = p
         scaleFactor = 1
         NSCursor.frameResize(position: .bottomRight, directions: .all).push()
@@ -171,11 +229,13 @@ extension CanvasNSView {
     }
 
     func cancelSelectionGesture() {
-        if moveAnchor != nil || scaleAnchor != nil { NSCursor.pop() }
+        if moveAnchor != nil || scaleAnchor != nil || rotateCenter != nil { NSCursor.pop() }
         moveAnchor = nil
         moveOffset = .zero
         scaleAnchor = nil
         scaleFactor = 1
+        rotateCenter = nil
+        rotateDelta = 0
         lasso = nil
         needsDisplay = true
         updateSelectionBar()
@@ -215,10 +275,17 @@ extension CanvasNSView {
             ctx.restoreGState()
         }
 
-        if !selection.isEmpty {
-            let rect = selectionBounds.applying(transform).insetBy(dx: -6 * px, dy: -6 * px)
+        if cropSession != nil {
+            drawCropChrome(in: ctx)
+        } else if !selection.isEmpty, let quad = selectionQuad(outset: Self.selectionOutset, transform: transform) {
             ctx.saveGState()
-            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 6 * px, cornerHeight: 6 * px, transform: nil))
+            if singleSelectedImage != nil {
+                ctx.addLines(between: quad)
+                ctx.closePath()
+            } else {
+                let rect = CGRect(x: quad[0].x, y: quad[0].y, width: quad[2].x - quad[0].x, height: quad[2].y - quad[0].y)
+                ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 6 * px, cornerHeight: 6 * px, transform: nil))
+            }
             ctx.setStrokeColor(accent.copy(alpha: 0.8) ?? accent)
             ctx.setLineWidth(1 * px)
             ctx.setLineDash(phase: 0, lengths: [4 * px, 3 * px])
@@ -228,12 +295,24 @@ extension CanvasNSView {
                 ctx.setFillColor(accent.copy(alpha: 0.07) ?? accent)
                 ctx.fill(item.bounds.applying(transform))
             }
+            // In a mixed selection, each picture gets its own outline.
+            if singleSelectedImage == nil {
+                ctx.setLineDash(phase: 0, lengths: [])
+                for image in selectedImages {
+                    ctx.addLines(between: image.applying(transform).corners)
+                    ctx.closePath()
+                }
+                ctx.strokePath()
+            }
             ctx.restoreGState()
+
+            drawRotationKnob(in: ctx, transform: transform)
 
             // Resize handle on the bottom-right corner.
             if tool == .select {
                 let r = Self.resizeHandleRadius * px
-                let handle = CGRect(x: rect.maxX - r, y: rect.maxY - r, width: 2 * r, height: 2 * r)
+                let corner = quad[2]
+                let handle = CGRect(x: corner.x - r, y: corner.y - r, width: 2 * r, height: 2 * r)
                 ctx.saveGState()
                 ctx.setFillColor(theme.paper.cgColor)
                 ctx.fillEllipse(in: handle)
@@ -265,18 +344,22 @@ extension CanvasNSView {
     // MARK: Floating action bar
 
     func updateSelectionBar() {
-        let busy = moveAnchor != nil || lasso != nil || scaleAnchor != nil
+        let busy = isInSelectionGesture || cropSession?.drag != nil
         guard !selection.isEmpty, !busy, window != nil else {
             selectionBar?.isHidden = true
             return
         }
         let math = selectedMathItems
+        let images = selectedImages
         let single = math.count == 1 && selectedStrokeIDs.isEmpty ? math[0] : nil
         let model = SelectionBar(
             canConvert: !selectedStrokeIDs.isEmpty,
             canEdit: single != nil,
             canRevert: math.contains { !$0.ink.isEmpty },
             canCopyLatex: !math.isEmpty,
+            canCrop: singleSelectedImage != nil,
+            canRotate: !images.isEmpty,
+            isCropping: cropSession != nil,
             isDark: theme.isDark,
             perform: { [weak self] action in self?.perform(action) }
         )
@@ -291,7 +374,14 @@ extension CanvasNSView {
         }
         bar.isHidden = false
         let size = bar.fittingSize
-        let rect = viewport.toView(selectionBounds)
+        var area = selectionBounds
+        if let image = croppingImage {
+            area = ImageItem.corners(of: image.fullLocalRect, through: image.transform)
+                .reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+        }
+        var rect = viewport.toView(area)
+        // Keep clear of the rotation knob.
+        if let knob = rotationKnobCenter { rect = rect.union(CGRect(origin: knob, size: .zero).insetBy(dx: -8, dy: -8)) }
         var origin = CGPoint(x: rect.midX - size.width / 2, y: rect.minY - size.height - 14)
         if origin.y < 8 { origin.y = rect.maxY + 14 }
         origin.x = max(8, min(bounds.width - size.width - 8, origin.x))
@@ -305,6 +395,11 @@ extension CanvasNSView {
         case .edit: editLatex(nil)
         case .revert: revertToInk(nil)
         case .copyLatex: copyLatex(nil)
+        case .crop: cropImage(nil)
+        case .rotate: rotateImageRight(nil)
+        case .resetCrop: resetCrop(nil)
+        case .cancelCrop: cancelCrop()
+        case .commitCrop: commitCrop()
         case .delete: deleteSelection()
         }
     }
@@ -313,7 +408,9 @@ extension CanvasNSView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let p = viewport.toCanvas(location(of: event))
-        if let id = HitTest.mathItem(at: p, in: visibleMath, slack: 4 / viewport.scale), !selection.contains(id) {
+        let hit = HitTest.mathItem(at: p, in: visibleMath, slack: 4 / viewport.scale)
+            ?? HitTest.image(at: p, in: drawing.images)
+        if let id = hit, !selection.contains(id) {
             selection = [id]
         }
         guard !selection.isEmpty else { return super.menu(for: event) }
@@ -327,6 +424,12 @@ extension CanvasNSView {
         if selectedMathItems.count == 1 && selectedStrokeIDs.isEmpty { add("Edit LaTeX…", #selector(editLatex(_:))) }
         if selectedMathItems.contains(where: { !$0.ink.isEmpty }) { add("Revert to Ink", #selector(revertToInk(_:))) }
         if !selectedMathItems.isEmpty { add("Copy LaTeX", #selector(copyLatex(_:))) }
+        if singleSelectedImage != nil { add("Crop Image", #selector(cropImage(_:))) }
+        if selectedImages.contains(where: \.isCropped) { add("Reset Crop", #selector(resetCrop(_:))) }
+        if !selectedImages.isEmpty {
+            add("Rotate Left", #selector(rotateImageLeft(_:)))
+            add("Rotate Right", #selector(rotateImageRight(_:)))
+        }
         menu.addItem(.separator())
         add("Cut", #selector(cut(_:)))
         add("Copy", #selector(copy(_:)))
@@ -338,6 +441,7 @@ extension CanvasNSView {
 
     func deleteSelection() {
         guard !selection.isEmpty else { return NSSound.beep() }
+        cancelCrop()
         let updated = drawing.removing(selection)
         selection = []
         drawing = updated
@@ -349,7 +453,7 @@ extension CanvasNSView {
     @objc override func selectAll(_ sender: Any?) {
         ToolState.shared.tool = .select
         tool = .select
-        selection = Set(visibleStrokes.map(\.id)).union(visibleMath.map(\.id))
+        selection = selectableIDs
     }
 
     @objc func copy(_ sender: Any?) {
@@ -365,20 +469,38 @@ extension CanvasNSView {
     }
 
     @objc func paste(_ sender: Any?) {
-        let type = NSPasteboard.PasteboardType(DrawingFragment.pasteboardType)
-        guard let data = NSPasteboard.general.data(forType: type),
-              let fragment = try? JSONDecoder().decode(DrawingFragment.self, from: data), !fragment.isEmpty
-        else { return NSSound.beep() }
+        if !paste(from: .general) { NSSound.beep() }
+    }
 
-        // Paste under the pointer if it is over the canvas, else just next to the original.
-        var offset = CGVector(dx: 16 / viewport.scale, dy: 16 / viewport.scale)
+    func canPaste(from pasteboard: NSPasteboard) -> Bool {
+        pasteboard.data(forType: .init(DrawingFragment.pasteboardType)) != nil || hasImages(on: pasteboard)
+    }
+
+    /// Pastes Sketcher items, or else a picture from another app. Returns false if there was nothing to paste.
+    @discardableResult
+    func paste(from pasteboard: NSPasteboard) -> Bool {
+        // Under the pointer if it is over the canvas.
+        var pointer: CGPoint?
         if let window {
             let mouse = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-            if bounds.contains(mouse) {
-                let target = viewport.toCanvas(mouse)
-                let b = fragment.bounds
-                offset = CGVector(dx: target.x - b.midX, dy: target.y - b.midY)
-            }
+            if bounds.contains(mouse) { pointer = viewport.toCanvas(mouse) }
+        }
+        let type = NSPasteboard.PasteboardType(DrawingFragment.pasteboardType)
+        guard let data = pasteboard.data(forType: type),
+              let fragment = try? JSONDecoder().decode(DrawingFragment.self, from: data), !fragment.isEmpty
+        else {
+            let center = pointer ?? viewport.toCanvas(CGPoint(x: bounds.midX, y: bounds.midY))
+            let items = imageItems(from: pasteboard, centeredAt: center)
+            guard !items.isEmpty else { return false }
+            insertImages(items, actionName: "Paste")
+            return true
+        }
+
+        // Our own items go just next to the originals when the pointer is elsewhere.
+        var offset = CGVector(dx: 16 / viewport.scale, dy: 16 / viewport.scale)
+        if let target = pointer {
+            let b = fragment.bounds
+            offset = CGVector(dx: target.x - b.midX, dy: target.y - b.midY)
         }
         let (updated, ids) = drawing.inserting(fragment, offset: offset)
         drawing = updated
@@ -386,6 +508,7 @@ extension CanvasNSView {
         ToolState.shared.tool = .select
         tool = .select
         selection = ids
+        return true
     }
 
     @discardableResult
@@ -398,7 +521,7 @@ extension CanvasNSView {
         pasteboard.setData(data, forType: type)
         // Other apps get a picture of the selection.
         let fragment = drawing.fragment(selection)
-        if let png = Renderer.pngData(for: Drawing(strokes: fragment.strokes, math: fragment.math), theme: theme) {
+        if let png = Renderer.pngData(for: fragment.drawing, theme: theme) {
             pasteboard.setData(png, forType: .png)
         }
         let latex = selectedMathItems.map(\.latex)
@@ -571,7 +694,13 @@ extension CanvasNSView: NSMenuItemValidation {
         case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
             return !selection.isEmpty
         case #selector(paste(_:)):
-            return NSPasteboard.general.data(forType: .init(DrawingFragment.pasteboardType)) != nil
+            return canPaste(from: .general)
+        case #selector(cropImage(_:)):
+            return singleSelectedImage != nil && cropSession == nil
+        case #selector(resetCrop(_:)):
+            return cropSession != nil || selectedImages.contains(where: \.isCropped)
+        case #selector(rotateImageLeft(_:)), #selector(rotateImageRight(_:)):
+            return !selectedImages.isEmpty && cropSession == nil
         case #selector(convertToLatex(_:)):
             return !selectedStrokeIDs.isEmpty
         case #selector(editLatex(_:)):

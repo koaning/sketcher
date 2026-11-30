@@ -5,16 +5,34 @@ import Foundation
 public struct DrawingFragment: Codable, Equatable, Sendable {
     public var strokes: [Stroke]
     public var math: [MathItem]
+    public var images: [ImageItem]
 
-    public init(strokes: [Stroke] = [], math: [MathItem] = []) {
+    public init(strokes: [Stroke] = [], math: [MathItem] = [], images: [ImageItem] = []) {
         self.strokes = strokes
         self.math = math
+        self.images = images
     }
 
-    public var isEmpty: Bool { strokes.isEmpty && math.isEmpty }
+    private enum CodingKeys: String, CodingKey {
+        case strokes, math, images
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        strokes = try c.decodeIfPresent([Stroke].self, forKey: .strokes) ?? []
+        math = try c.decodeIfPresent([MathItem].self, forKey: .math) ?? []
+        images = try c.decodeIfPresent([ImageItem].self, forKey: .images) ?? []
+    }
+
+    public var isEmpty: Bool { strokes.isEmpty && math.isEmpty && images.isEmpty }
 
     public var bounds: CGRect {
-        Drawing(strokes: strokes, math: math).contentBounds
+        drawing.contentBounds
+    }
+
+    /// The fragment as a board of its own (for rendering it).
+    public var drawing: Drawing {
+        Drawing(strokes: strokes, math: math, images: images)
     }
 
     public static let pasteboardType = "com.koaning.sketcher.fragment"
@@ -57,23 +75,25 @@ extension MathItem {
     }
 }
 
-/// Editing operations on a drawing. Strokes and math items share one ID space.
+/// Editing operations on a drawing. Strokes, math items and images share one ID space.
 extension Drawing {
-    /// IDs of every stroke and math item.
+    /// IDs of every stroke, math item and image.
     public var allIDs: Set<UUID> {
-        Set(strokes.map(\.id)).union(math.map(\.id))
+        Set(strokes.map(\.id)).union(math.map(\.id)).union(images.map(\.id))
     }
 
     /// Union of the bounds of the items with these IDs.
     public func bounds(of ids: Set<UUID>) -> CGRect {
         let ink = strokes.filter { ids.contains($0.id) }.reduce(CGRect.null) { $0.union($1.bounds) }
-        return math.filter { ids.contains($0.id) }.reduce(ink) { $0.union($1.bounds) }
+        let withMath = math.filter { ids.contains($0.id) }.reduce(ink) { $0.union($1.bounds) }
+        return images.filter { ids.contains($0.id) }.reduce(withMath) { $0.union($1.bounds) }
     }
 
     public func translating(_ ids: Set<UUID>, by d: CGVector) -> Drawing {
         var copy = self
         copy.strokes = strokes.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         copy.math = math.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
+        copy.images = images.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         return copy
     }
 
@@ -82,6 +102,21 @@ extension Drawing {
         var copy = self
         copy.strokes = strokes.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
         copy.math = math.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
+        copy.images = images.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
+        return copy
+    }
+
+    /// Turns the images with these IDs about their own centers.
+    public func rotatingImages(_ ids: Set<UUID>, by angle: Double) -> Drawing {
+        var copy = self
+        copy.images = images.map { ids.contains($0.id) ? $0.rotated(by: angle) : $0 }
+        return copy
+    }
+
+    /// Shows a different part of an image's source (see `ImageItem.cropped(to:)`).
+    public func croppingImage(_ id: UUID, to crop: CGRect) -> Drawing {
+        var copy = self
+        copy.images = images.map { $0.id == id ? $0.cropped(to: crop) : $0 }
         return copy
     }
 
@@ -89,11 +124,16 @@ extension Drawing {
         var copy = self
         copy.strokes.removeAll { ids.contains($0.id) }
         copy.math.removeAll { ids.contains($0.id) }
+        copy.images.removeAll { ids.contains($0.id) }
         return copy
     }
 
     public func fragment(_ ids: Set<UUID>) -> DrawingFragment {
-        DrawingFragment(strokes: strokes.filter { ids.contains($0.id) }, math: math.filter { ids.contains($0.id) })
+        DrawingFragment(
+            strokes: strokes.filter { ids.contains($0.id) },
+            math: math.filter { ids.contains($0.id) },
+            images: images.filter { ids.contains($0.id) }
+        )
     }
 
     /// Adds a copy of `fragment` (with fresh IDs) moved by `offset`. Returns the new IDs.
@@ -112,6 +152,12 @@ extension Drawing {
             m.ink = m.ink.map { var s = $0; s.id = UUID(); return s }
             ids.insert(m.id)
             copy.math.append(m)
+        }
+        for item in fragment.images {
+            var m = item.translated(by: offset)
+            m.id = UUID()
+            ids.insert(m.id)
+            copy.images.append(m)
         }
         return (copy, ids)
     }

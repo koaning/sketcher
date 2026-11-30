@@ -34,6 +34,8 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | Convert to LaTeX | Select handwriting, then the **LaTeX** button above it (or ⌘L). Claude reads it and the typeset math takes its place. |
 | Edit LaTeX | Double-click a math item, or select it and press Return. ⌘↩ to apply. |
 | Revert to Ink | The squiggle button on a selected math item brings the original handwriting back. ⌥⌘C copies the LaTeX source. |
+| Images | ⌘V pastes a picture (a screenshot, an image copied from another app, or image files from Finder), or drop image files on the canvas. Pictures sit under the math and ink so you can draw on them; the eraser leaves them alone. Click one to select it. Then drag the corner handle to resize, drag the knob above it to rotate (⇧ snaps to 15°), or use ⌘[ / ⌘] to turn it 90°. |
+| Crop | Double-click a picture, or select it and press Return (or the crop button). Drag the handles, or drag inside to move the crop, then Return or **Done** to apply. Esc cancels. Cropping never throws pixels away: Reset Crop brings the whole picture back. |
 | Layers | View ▸ Show Math Layer / Show Ink Layer. Math sits underneath, ink on top. Hidden layers can't be selected or erased. |
 | Colors | `1`–`6`, or the swatches |
 | Line width | `[` / `]` |
@@ -64,7 +66,7 @@ Light and dark each have their own six colors (ink black / chalk white, gray, bl
 
 ## Web / anywidget
 
-`web/` is a TypeScript port of the board for browsers, built to run as an [anywidget](https://anywidget.dev) in Jupyter and marimo. It reads and writes the same `.sketcher` JSON and does what the Mac app does, including the math layer:
+`web/` is a TypeScript port of the board for browsers, built to run as an [anywidget](https://anywidget.dev) in Jupyter and marimo. It reads and writes the same `.sketcher` JSON and does what the Mac app does, including the math layer, except pictures: it doesn't show them yet, and saving a board there drops them. The rest:
 
 - Math is typeset with [MathJax](https://www.mathjax.org) (SVG, bundled, works offline), which handles `align`, `\dfrac`, `\operatorname` and friends natively.
 - Convert to LaTeX runs `claude -p` in the Python kernel, with the same flags as the Mac app, so it uses your Claude login. The dev server (`npm run dev`) does the same for the standalone page. Pass `Sketcher(claude_path=..., latex_model=...)`, or set `SKETCHER_CLAUDE` / `SKETCHER_LATEX_MODEL`, if needed.
@@ -90,7 +92,7 @@ Browsers keep ⌘1 for switching tabs, so Actual Size is ⇧0 on the web. The Vi
 ## Layout
 
 - `Sources/SketcherCore`: the model (ink layer + math layer), edits, smoothing, hit testing, viewport math, theme and rendering. Unit tested.
-- `Sources/Sketcher`: the SwiftUI `DocumentGroup` app, the AppKit canvas view (`CanvasNSView`, selection in `CanvasNSView+Selection`), the tool bar and the Claude CLI recognizer (`LatexRecognizer`).
+- `Sources/Sketcher`: the SwiftUI `DocumentGroup` app, the AppKit canvas view (`CanvasNSView`, selection in `CanvasNSView+Selection`, pictures in `CanvasNSView+ImageEditing`), the tool bar and the Claude CLI recognizer (`LatexRecognizer`).
 - `Vendor/SwiftMath`: LaTeX typesetting, patched so its fonts load from inside the app bundle.
 - `web/`: the browser version. `src/core` is the model (no DOM), `src/render` draws with Canvas 2D, `src/canvas` is the component, and `src/widget.ts` is the anywidget entry.
 - `python/`: the `sketcher` anywidget package and a marimo demo.
