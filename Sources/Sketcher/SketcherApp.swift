@@ -42,6 +42,13 @@ struct SketcherCommands: Commands {
             Button("Copy LaTeX") { send(#selector(CanvasNSView.copyLatex(_:))) }
                 .keyboardShortcut("c", modifiers: [.command, .option])
             Divider()
+            Button("Crop Image") { send(#selector(CanvasNSView.cropImage(_:))) }
+            Button("Reset Crop") { send(#selector(CanvasNSView.resetCrop(_:))) }
+            Button("Rotate Left") { send(#selector(CanvasNSView.rotateImageLeft(_:))) }
+                .keyboardShortcut("[", modifiers: .command)
+            Button("Rotate Right") { send(#selector(CanvasNSView.rotateImageRight(_:))) }
+                .keyboardShortcut("]", modifiers: .command)
+            Divider()
             Button("Clear Canvas") { send(#selector(CanvasNSView.clearCanvas(_:))) }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])
         }

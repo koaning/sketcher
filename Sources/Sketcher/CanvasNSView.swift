@@ -7,13 +7,15 @@ import UniformTypeIdentifiers
 ///
 /// The view keeps a local copy of the drawing so committed strokes show up immediately;
 /// every change is reported through `onChange` so the document can record it (with undo).
-/// Selection, clipboard and "Convert to LaTeX" live in `CanvasNSView+Selection.swift`.
+/// Selection, clipboard and "Convert to LaTeX" live in `CanvasNSView+Selection.swift`;
+/// pasted pictures (rotating, cropping) in `CanvasNSView+ImageEditing.swift`.
 final class CanvasNSView: NSView {
     // MARK: Inputs from SwiftUI
 
     var drawing = Drawing() {
         didSet {
             syncPathCache()
+            if cropSession != nil, croppingImage == nil { cropSession = nil }
             pruneSelection()
             needsDisplay = true
         }
@@ -72,10 +74,12 @@ final class CanvasNSView: NSView {
     var erasedIDs: Set<UUID> = []
     private var lastEraserPoint: CGPoint?
 
-    /// Selected stroke and math item IDs (transient; not part of undo).
+    /// Selected stroke, math item and image IDs (transient; not part of undo).
     var selection: Set<UUID> = [] {
         didSet {
             guard selection != oldValue else { return }
+            // Selecting something else finishes a crop.
+            if let session = cropSession, !selection.contains(session.imageID) { commitCrop() }
             needsDisplay = true
             updateSelectionBar()
         }
@@ -90,6 +94,14 @@ final class CanvasNSView: NSView {
     var scaleAnchor: CGPoint?
     var scaleStartCorner = CGPoint.zero
     var scaleFactor: CGFloat = 1
+    /// While dragging the rotation knob: the image's center, the pointer's starting angle,
+    /// the image's rotation before the drag, and the turn so far.
+    var rotateCenter: CGPoint?
+    var rotateStartAngle: Double = 0
+    var rotateBaseRotation: Double = 0
+    var rotateDelta: Double = 0
+    /// The image being cropped, if any.
+    var cropSession: CropSession?
 
     /// Strokes waiting on the recognizer, keyed by request.
     var pendingConversions: [UUID: Set<UUID>] = [:]
@@ -117,6 +129,7 @@ final class CanvasNSView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
+        registerForDraggedTypes([.fileURL, .png, .tiff])
     }
 
     @available(*, unavailable)
@@ -191,7 +204,18 @@ final class CanvasNSView: NSView {
         let preview = selectionPreviewTransform
         let isTransforming = !preview.isIdentity
 
-        // Math layer, underneath.
+        // Image layer, at the bottom.
+        for var item in drawing.images {
+            if let session = cropSession, session.imageID == item.id {
+                drawCroppingImage(item, crop: session.crop, in: ctx)
+                continue
+            }
+            if isTransforming, selection.contains(item.id) { item = item.applying(preview) }
+            guard item.bounds.intersects(visible) else { continue }
+            ImageRenderer.draw(item, in: ctx)
+        }
+
+        // Math layer, above the images.
         for var item in visibleMath where !erasedIDs.contains(item.id) {
             if isTransforming, selection.contains(item.id) { item = previewItem(item, transform: preview) }
             guard item.bounds.intersects(visible) else { continue }
@@ -209,7 +233,7 @@ final class CanvasNSView: NSView {
                 // Mid move/resize: draw the stroke where it is going (line width scales along).
                 var t = preview
                 item.path = cached.path.copy(using: &t) ?? cached.path
-                item.stroke.width = stroke.width * Double(preview.a)
+                item.stroke.width = stroke.width * Double(hypot(preview.a, preview.b))
                 bounds = bounds.applying(preview)
             }
             guard bounds.intersects(visible) else { continue }
@@ -342,7 +366,7 @@ final class CanvasNSView: NSView {
             erase(from: last, to: canvasPoint)
             lastEraserPoint = canvasPoint
         } else if tool == .select {
-            selectMouseDragged(to: canvasPoint)
+            selectMouseDragged(to: canvasPoint, flags: event.modifierFlags)
         }
     }
 
@@ -498,9 +522,23 @@ final class CanvasNSView: NSView {
         case "\u{7f}", String(Character(UnicodeScalar(NSDeleteFunctionKey)!)):
             if selection.isEmpty { super.keyDown(with: event) } else { deleteSelection() }
         case "\u{1b}":
-            if lasso != nil || moveAnchor != nil || scaleAnchor != nil { cancelSelectionGesture() } else { selection = [] }
+            if isInSelectionGesture {
+                cancelSelectionGesture()
+            } else if cropSession != nil {
+                cancelCrop()
+            } else {
+                selection = []
+            }
         case "\r":
-            if selectedMathItems.count == 1 { editLatex(nil) } else { super.keyDown(with: event) }
+            if cropSession != nil {
+                commitCrop()
+            } else if selectedMathItems.count == 1 {
+                editLatex(nil)
+            } else if singleSelectedImage != nil {
+                cropImage(nil)
+            } else {
+                super.keyDown(with: event)
+            }
         default:
             super.keyDown(with: event)
         }
@@ -599,6 +637,7 @@ final class CanvasNSView: NSView {
         var updated = drawing
         updated.strokes = []
         updated.math = []
+        updated.images = []
         drawing = updated
         onChange?(updated, "Clear Canvas")
     }
@@ -606,8 +645,9 @@ final class CanvasNSView: NSView {
     /// The selection if there is one, otherwise the whole board.
     private var exportDrawing: Drawing {
         guard !selection.isEmpty else { return drawing }
-        let fragment = drawing.fragment(selection)
-        return Drawing(strokes: fragment.strokes, math: fragment.math, background: drawing.background)
+        var board = drawing.fragment(selection).drawing
+        board.background = drawing.background
+        return board
     }
 
     @objc func copyAsImage(_ sender: Any?) {

@@ -118,3 +118,17 @@ extension HitTest {
         }.map(\.id)
     }
 }
+
+// MARK: Images
+
+extension HitTest {
+    /// Images whose center is inside the lasso.
+    public static func imagesInLasso(_ lasso: [CGPoint], items: [ImageItem]) -> [ImageItem.ID] {
+        items.filter { contains(polygon: lasso, point: $0.center) }.map(\.id)
+    }
+
+    /// The topmost image under `p` (with some slack), if any. Rotation is taken into account.
+    public static func image(at p: CGPoint, in items: [ImageItem], slack: CGFloat = 0) -> ImageItem.ID? {
+        items.last { $0.contains(p, slack: slack) }?.id
+    }
+}
