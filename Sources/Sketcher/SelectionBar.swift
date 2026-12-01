@@ -9,6 +9,8 @@ struct SelectionBar: View {
 
     var canConvert: Bool
     var canEdit: Bool
+    /// The edit button opens the text editor rather than the LaTeX one.
+    var editsText = false
     var canRevert: Bool
     var canCopyLatex: Bool
     var canCrop = false
@@ -54,7 +56,7 @@ struct SelectionBar: View {
             }
         }
         if canEdit {
-            button("Edit LaTeX (Return)", action: .edit) { Image(systemName: "pencil") }
+            button(editsText ? "Edit Text (Return)" : "Edit LaTeX (Return)", action: .edit) { Image(systemName: "pencil") }
         }
         if canRevert {
             button("Revert to Ink", action: .revert) { Image(systemName: "scribble") }

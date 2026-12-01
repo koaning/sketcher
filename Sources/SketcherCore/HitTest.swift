@@ -104,18 +104,40 @@ extension HitTest {
 
     /// Math items the eraser segment passes over.
     public static func mathItemsTouched(in items: [MathItem], by e1: CGPoint, _ e2: CGPoint, radius: CGFloat) -> [MathItem.ID] {
-        items.filter { item in
-            let r = item.bounds.insetBy(dx: -radius, dy: -radius)
-            if r.contains(e1) || r.contains(e2) { return true }
-            let corners = [
-                CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
-                CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY),
-            ]
-            for i in 0..<4 where segmentsIntersect(e1, e2, corners[i], corners[(i + 1) % 4]) {
-                return true
-            }
-            return false
-        }.map(\.id)
+        items.filter { rect($0.bounds, touchedBy: e1, e2, radius: radius) }.map(\.id)
+    }
+
+    /// Whether the eraser segment `e1`–`e2` (with given radius) passes over `rect`.
+    static func rect(_ rect: CGRect, touchedBy e1: CGPoint, _ e2: CGPoint, radius: CGFloat) -> Bool {
+        let r = rect.insetBy(dx: -radius, dy: -radius)
+        if r.contains(e1) || r.contains(e2) { return true }
+        let corners = [
+            CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+            CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY),
+        ]
+        for i in 0..<4 where segmentsIntersect(e1, e2, corners[i], corners[(i + 1) % 4]) {
+            return true
+        }
+        return false
+    }
+}
+
+// MARK: Text
+
+extension HitTest {
+    /// Text items whose center is inside the lasso.
+    public static func textItemsInLasso(_ lasso: [CGPoint], items: [TextItem]) -> [TextItem.ID] {
+        items.filter { contains(polygon: lasso, point: CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) }.map(\.id)
+    }
+
+    /// The topmost text item under `p` (with some slack), if any.
+    public static func textItem(at p: CGPoint, in items: [TextItem], slack: CGFloat = 0) -> TextItem.ID? {
+        items.last { $0.bounds.insetBy(dx: -slack, dy: -slack).contains(p) }?.id
+    }
+
+    /// Text items the eraser segment passes over.
+    public static func textItemsTouched(in items: [TextItem], by e1: CGPoint, _ e2: CGPoint, radius: CGFloat) -> [TextItem.ID] {
+        items.filter { rect($0.bounds, touchedBy: e1, e2, radius: radius) }.map(\.id)
     }
 }
 

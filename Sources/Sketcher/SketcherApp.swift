@@ -1,4 +1,5 @@
 import AppKit
+import SketcherCore
 import SwiftUI
 
 @main
@@ -41,6 +42,7 @@ struct SketcherCommands: Commands {
             Button("Revert to Ink") { send(#selector(CanvasNSView.revertToInk(_:))) }
             Button("Copy LaTeX") { send(#selector(CanvasNSView.copyLatex(_:))) }
                 .keyboardShortcut("c", modifiers: [.command, .option])
+            Button("Edit Text") { send(#selector(CanvasNSView.editText(_:))) }
             Divider()
             Button("Crop Image") { send(#selector(CanvasNSView.cropImage(_:))) }
             Button("Reset Crop") { send(#selector(CanvasNSView.resetCrop(_:))) }
@@ -64,6 +66,7 @@ struct SketcherCommands: Commands {
                 .keyboardShortcut("0", modifiers: .command)
             Divider()
             Toggle("Show Math Layer", isOn: layerBinding(\.showsMath))
+            Toggle("Show Text Layer", isOn: layerBinding(\.showsText))
             Toggle("Show Ink Layer", isOn: layerBinding(\.showsInk))
             Divider()
             Picker("Appearance", selection: $appearance) {
@@ -75,6 +78,13 @@ struct SketcherCommands: Commands {
         CommandMenu("Tools") {
             Button("Pen") { ToolState.shared.tool = .pen }
             Button("Marker") { ToolState.shared.tool = .marker }
+            Button("Text") { ToolState.shared.tool = .text }
+            Picker("Font", selection: Binding(
+                get: { ToolState.shared.textStyle },
+                set: { ToolState.shared.selectTextStyle($0) }
+            )) {
+                ForEach(TextStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
             Button("Eraser") { ToolState.shared.tool = .eraser }
             Button("Select") { ToolState.shared.tool = .select }
             Divider()

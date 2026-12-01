@@ -4,7 +4,7 @@ import SketcherCore
 import SwiftUI
 
 enum Tool: String, CaseIterable, Identifiable {
-    case pen, marker, eraser, select
+    case pen, marker, text, eraser, select
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum Tool: String, CaseIterable, Identifiable {
         switch self {
         case .pen: "pencil.tip"
         case .marker: "highlighter"
+        case .text: "textformat"
         case .eraser: "eraser"
         case .select: "lasso"
         }
@@ -21,9 +22,26 @@ enum Tool: String, CaseIterable, Identifiable {
         switch self {
         case .pen: "Pen (P)"
         case .marker: "Marker (M)"
+        case .text: "Text (T)"
         case .eraser: "Eraser (E)"
         case .select: "Select (S)"
         }
+    }
+}
+
+extension TextStyle {
+    var title: String {
+        switch self {
+        case .sans: "Sans"
+        case .serif: "Serif"
+        case .rounded: "Rounded"
+        case .mono: "Mono"
+        }
+    }
+
+    /// A SwiftUI font for previews in the palette and menus.
+    func previewFont(size: CGFloat) -> Font {
+        Font(TextRenderer.font(size: Double(size), style: self) as CTFont)
     }
 }
 
@@ -38,6 +56,8 @@ final class ToolState {
     /// On-screen widths (points) for the small / medium / large presets.
     static let penWidths: [CGFloat] = [1.5, 2.5, 6]
     static let markerWidths: [CGFloat] = [10, 20, 36]
+    /// On-screen font sizes (points) for new text, picked with the same small / medium / large presets.
+    static let textSizes: [CGFloat] = [16, 24, 40]
     /// On-screen eraser radius.
     static let eraserRadius: CGFloat = 10
 
@@ -51,6 +71,9 @@ final class ToolState {
     /// Layer visibility (View menu). Hidden layers are skipped by drawing, selection and the eraser.
     var showsInk = true
     var showsMath = true
+    var showsText = true
+    /// Font for new text (and for the text being typed or selected when it changes).
+    var textStyle = TextStyle.sans
 
     var effectiveTool: Tool { tabletEraserActive ? .eraser : tool }
 
@@ -58,6 +81,7 @@ final class ToolState {
         switch tool {
         case .pen, .select: Self.penWidths[widthIndex]
         case .marker: Self.markerWidths[widthIndex]
+        case .text: Self.textSizes[widthIndex]
         case .eraser: Self.eraserRadius * 2
         }
     }
@@ -70,6 +94,12 @@ final class ToolState {
         guard (0..<Self.swatchCount).contains(index) else { return }
         swatch = index
         if tool == .eraser || tool == .select { tool = .pen }
+    }
+
+    /// Picks a font and applies it to the text being typed or selected in the active window.
+    func selectTextStyle(_ style: TextStyle) {
+        textStyle = style
+        NSApp.sendAction(#selector(CanvasNSView.applyTextStyle(_:)), to: nil, from: nil)
     }
 
     func adjustWidth(by delta: Int) {

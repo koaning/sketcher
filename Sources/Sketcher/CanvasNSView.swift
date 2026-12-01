@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 /// The view keeps a local copy of the drawing so committed strokes show up immediately;
 /// every change is reported through `onChange` so the document can record it (with undo).
 /// Selection, clipboard and "Convert to LaTeX" live in `CanvasNSView+Selection.swift`;
-/// pasted pictures (rotating, cropping) in `CanvasNSView+ImageEditing.swift`.
+/// pasted pictures (rotating, cropping) in `CanvasNSView+ImageEditing.swift`; typing and editing
+/// text in `CanvasNSView+Text.swift`.
 final class CanvasNSView: NSView {
     // MARK: Inputs from SwiftUI
 
@@ -16,6 +17,7 @@ final class CanvasNSView: NSView {
         didSet {
             syncPathCache()
             if cropSession != nil, croppingImage == nil { cropSession = nil }
+            textDrawingChanged()
             pruneSelection()
             needsDisplay = true
         }
@@ -25,14 +27,24 @@ final class CanvasNSView: NSView {
         didSet {
             guard tool != oldValue else { return }
             if tool != .select { selection = [] }
+            commitTextEditing()
             cursorChanged()
         }
     }
 
     /// Current ink, already resolved for the theme; `swatch` is its palette slot.
     var color = Theme.lightPalette[0] { didSet { if color != oldValue { cursorChanged() } } }
-    var swatch = 0
-    var screenWidth: CGFloat = 2.5 { didSet { if screenWidth != oldValue { cursorChanged() } } }
+    /// Set after `color`, so picking a swatch while typing can recolor the text.
+    var swatch = 0 { didSet { if swatch != oldValue { textSwatchChanged() } } }
+    /// Font for new text.
+    var textStyle = TextStyle.sans
+    var screenWidth: CGFloat = 2.5 {
+        didSet {
+            guard screenWidth != oldValue else { return }
+            cursorChanged()
+            textSizeChanged()
+        }
+    }
     var documentName = "Sketch"
     var theme = Theme.light {
         didSet {
@@ -40,11 +52,13 @@ final class CanvasNSView: NSView {
             needsDisplay = true
             cursorChanged()
             updateSelectionBar()
+            layoutTextEditor()
         }
     }
 
     var showsInk = true { didSet { if showsInk != oldValue { layersChanged() } } }
     var showsMath = true { didSet { if showsMath != oldValue { layersChanged() } } }
+    var showsText = true { didSet { if showsText != oldValue { layersChanged() } } }
 
     /// Called with the new drawing and an undo action name.
     var onChange: ((Drawing, String) -> Void)?
@@ -55,7 +69,11 @@ final class CanvasNSView: NSView {
     // MARK: State
 
     var viewport = Viewport() {
-        didSet { if viewport != oldValue { updateSelectionBar() } }
+        didSet {
+            guard viewport != oldValue else { return }
+            updateSelectionBar()
+            layoutTextEditor()
+        }
     }
     private var didInitialFit = false
 
@@ -111,6 +129,8 @@ final class CanvasNSView: NSView {
 
     var selectionBar: NSHostingView<SelectionBar>?
     var mathEditor: NSPopover?
+    /// The text item being typed or dictated, shown in an inline `NSTextView`.
+    var textSession: TextSession?
 
     /// Minimum on-screen distance between recorded points; filters jitter without visible loss.
     static let minPointSpacing: CGFloat = 1.5
@@ -180,6 +200,7 @@ final class CanvasNSView: NSView {
     }
 
     private func layersChanged() {
+        if !showsText { commitTextEditing() }
         // Hidden things can't stay selected.
         pruneSelection()
         needsDisplay = true
@@ -189,6 +210,8 @@ final class CanvasNSView: NSView {
     var visibleStrokes: [Stroke] { showsInk ? drawing.strokes : [] }
     /// Items on the math layer that are currently visible.
     var visibleMath: [MathItem] { showsMath ? drawing.math : [] }
+    /// Items on the text layer that are currently visible.
+    var visibleTexts: [TextItem] { showsText ? drawing.texts : [] }
 
     // MARK: Drawing
 
@@ -221,6 +244,21 @@ final class CanvasNSView: NSView {
             if isTransforming, selection.contains(item.id) { item = previewItem(item, transform: preview) }
             guard item.bounds.intersects(visible) else { continue }
             MathRenderer.draw(item, theme: theme, in: ctx)
+        }
+
+        // Text layer, above the math. The item being edited is shown by its text view instead.
+        let editingID = textSession?.item.id
+        for item in visibleTexts where !erasedIDs.contains(item.id) && item.id != editingID {
+            if isTransforming, selection.contains(item.id) {
+                guard item.bounds.applying(preview).intersects(visible) else { continue }
+                ctx.saveGState()
+                ctx.concatenate(preview)
+                TextRenderer.draw(item, theme: theme, in: ctx)
+                ctx.restoreGState()
+                continue
+            }
+            guard item.bounds.intersects(visible) else { continue }
+            TextRenderer.draw(item, theme: theme, in: ctx)
         }
 
         // Ink layer, on top, drawn in one batch so same-color highlights stay flat.
@@ -313,7 +351,10 @@ final class CanvasNSView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // Clicking the canvas while typing finishes the text (the text view resigns first responder).
+        let wasEditingText = textSession != nil
         window?.makeFirstResponder(self)
+        commitTextEditing()
         let p = location(of: event)
         if spaceDown {
             beginPan(at: p)
@@ -331,6 +372,9 @@ final class CanvasNSView: NSView {
             )
             lineModifiers = Self.lineModifiers(of: event)
             invalidate(canvasRect: liveStroke!.bounds)
+        case .text:
+            // The first click away from a text box just finishes it.
+            if !wasEditingText { textMouseDown(at: canvasPoint) }
         case .eraser:
             erasedIDs = []
             lastEraserPoint = canvasPoint
@@ -437,8 +481,10 @@ final class CanvasNSView: NSView {
         let radius = ToolState.eraserRadius / viewport.scale
         let strokes = visibleStrokes.filter { !erasedIDs.contains($0.id) }
         let items = visibleMath.filter { !erasedIDs.contains($0.id) }
+        let texts = visibleTexts.filter { !erasedIDs.contains($0.id) }
         let strokeHits = HitTest.strokesTouched(in: strokes, by: a, b, radius: radius)
         let mathHits = HitTest.mathItemsTouched(in: items, by: a, b, radius: radius)
+        let textHits = HitTest.textItemsTouched(in: texts, by: a, b, radius: radius)
         for id in strokeHits {
             erasedIDs.insert(id)
             if let cached = pathCache[id] { invalidate(canvasRect: cached.bounds) }
@@ -446,6 +492,10 @@ final class CanvasNSView: NSView {
         for id in mathHits {
             erasedIDs.insert(id)
             if let item = drawing.math.first(where: { $0.id == id }) { invalidate(canvasRect: item.bounds) }
+        }
+        for id in textHits {
+            erasedIDs.insert(id)
+            if let item = drawing.texts.first(where: { $0.id == id }) { invalidate(canvasRect: item.bounds) }
         }
     }
 
@@ -514,6 +564,7 @@ final class CanvasNSView: NSView {
             }
         case "p", "b": tools.tool = .pen
         case "m", "h": tools.tool = .marker
+        case "t": tools.tool = .text
         case "e": tools.tool = .eraser
         case "s": tools.tool = .select
         case "[": tools.adjustWidth(by: -1)
@@ -533,6 +584,8 @@ final class CanvasNSView: NSView {
         case "\r":
             if cropSession != nil {
                 commitCrop()
+            } else if singleSelectedText != nil {
+                editText(nil)
             } else if selectedMathItems.count == 1 {
                 editLatex(nil)
             } else if singleSelectedImage != nil {
@@ -591,6 +644,8 @@ final class CanvasNSView: NSView {
             return Self.circleCursor(diameter: max(screenWidth, 4), fill: fill)
         case .select:
             return .crosshair
+        case .text:
+            return .iBeam
         }
     }
 
@@ -639,6 +694,7 @@ final class CanvasNSView: NSView {
         updated.strokes = []
         updated.math = []
         updated.images = []
+        updated.texts = []
         drawing = updated
         onChange?(updated, "Clear Canvas")
     }

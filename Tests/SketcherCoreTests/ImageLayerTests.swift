@@ -138,7 +138,7 @@ private func image(center: CGPoint = CGPoint(x: 100, y: 50), size: CGSize = CGSi
         let json = #"{"version":2,"background":"dots","strokes":[],"math":[]}"#
         let d = try Drawing.decode(Data(json.utf8))
         #expect(d.images.isEmpty)
-        #expect(d.version == 3)
+        #expect(d.version == Drawing.currentVersion)
     }
 
     @Test func imagesRoundTripThroughTheFile() throws {

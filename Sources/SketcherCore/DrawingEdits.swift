@@ -6,15 +6,17 @@ public struct DrawingFragment: Codable, Equatable, Sendable {
     public var strokes: [Stroke]
     public var math: [MathItem]
     public var images: [ImageItem]
+    public var texts: [TextItem]
 
-    public init(strokes: [Stroke] = [], math: [MathItem] = [], images: [ImageItem] = []) {
+    public init(strokes: [Stroke] = [], math: [MathItem] = [], images: [ImageItem] = [], texts: [TextItem] = []) {
         self.strokes = strokes
         self.math = math
         self.images = images
+        self.texts = texts
     }
 
     private enum CodingKeys: String, CodingKey {
-        case strokes, math, images
+        case strokes, math, images, texts
     }
 
     public init(from decoder: Decoder) throws {
@@ -22,9 +24,10 @@ public struct DrawingFragment: Codable, Equatable, Sendable {
         strokes = try c.decodeIfPresent([Stroke].self, forKey: .strokes) ?? []
         math = try c.decodeIfPresent([MathItem].self, forKey: .math) ?? []
         images = try c.decodeIfPresent([ImageItem].self, forKey: .images) ?? []
+        texts = try c.decodeIfPresent([TextItem].self, forKey: .texts) ?? []
     }
 
-    public var isEmpty: Bool { strokes.isEmpty && math.isEmpty && images.isEmpty }
+    public var isEmpty: Bool { strokes.isEmpty && math.isEmpty && images.isEmpty && texts.isEmpty }
 
     public var bounds: CGRect {
         drawing.contentBounds
@@ -32,7 +35,7 @@ public struct DrawingFragment: Codable, Equatable, Sendable {
 
     /// The fragment as a board of its own (for rendering it).
     public var drawing: Drawing {
-        Drawing(strokes: strokes, math: math, images: images)
+        Drawing(strokes: strokes, math: math, images: images, texts: texts)
     }
 
     public static let pasteboardType = "com.koaning.sketcher.fragment"
@@ -75,24 +78,43 @@ extension MathItem {
     }
 }
 
-/// Editing operations on a drawing. Strokes, math items and images share one ID space.
+extension TextItem {
+    /// Scales position, size and font size about `anchor`.
+    public func scaled(by f: CGFloat, around anchor: CGPoint) -> TextItem {
+        var t = self
+        t.origin = CGPoint(x: anchor.x + (origin.x - anchor.x) * f, y: anchor.y + (origin.y - anchor.y) * f)
+        t.size = CGSize(width: size.width * f, height: size.height * f)
+        t.fontSize = fontSize * Double(f)
+        return t
+    }
+
+    public func translated(by d: CGVector) -> TextItem {
+        var t = self
+        t.origin = CGPoint(x: origin.x + d.dx, y: origin.y + d.dy)
+        return t
+    }
+}
+
+/// Editing operations on a drawing. Strokes, math items, text items and images share one ID space.
 extension Drawing {
-    /// IDs of every stroke, math item and image.
+    /// IDs of every stroke, math item, text item and image.
     public var allIDs: Set<UUID> {
-        Set(strokes.map(\.id)).union(math.map(\.id)).union(images.map(\.id))
+        Set(strokes.map(\.id)).union(math.map(\.id)).union(texts.map(\.id)).union(images.map(\.id))
     }
 
     /// Union of the bounds of the items with these IDs.
     public func bounds(of ids: Set<UUID>) -> CGRect {
         let ink = strokes.filter { ids.contains($0.id) }.reduce(CGRect.null) { $0.union($1.bounds) }
         let withMath = math.filter { ids.contains($0.id) }.reduce(ink) { $0.union($1.bounds) }
-        return images.filter { ids.contains($0.id) }.reduce(withMath) { $0.union($1.bounds) }
+        let withText = texts.filter { ids.contains($0.id) }.reduce(withMath) { $0.union($1.bounds) }
+        return images.filter { ids.contains($0.id) }.reduce(withText) { $0.union($1.bounds) }
     }
 
     public func translating(_ ids: Set<UUID>, by d: CGVector) -> Drawing {
         var copy = self
         copy.strokes = strokes.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         copy.math = math.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
+        copy.texts = texts.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         copy.images = images.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         return copy
     }
@@ -102,6 +124,7 @@ extension Drawing {
         var copy = self
         copy.strokes = strokes.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
         copy.math = math.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
+        copy.texts = texts.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
         copy.images = images.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
         return copy
     }
@@ -124,6 +147,7 @@ extension Drawing {
         var copy = self
         copy.strokes.removeAll { ids.contains($0.id) }
         copy.math.removeAll { ids.contains($0.id) }
+        copy.texts.removeAll { ids.contains($0.id) }
         copy.images.removeAll { ids.contains($0.id) }
         return copy
     }
@@ -132,7 +156,8 @@ extension Drawing {
         DrawingFragment(
             strokes: strokes.filter { ids.contains($0.id) },
             math: math.filter { ids.contains($0.id) },
-            images: images.filter { ids.contains($0.id) }
+            images: images.filter { ids.contains($0.id) },
+            texts: texts.filter { ids.contains($0.id) }
         )
     }
 
@@ -152,6 +177,12 @@ extension Drawing {
             m.ink = m.ink.map { var s = $0; s.id = UUID(); return s }
             ids.insert(m.id)
             copy.math.append(m)
+        }
+        for item in fragment.texts {
+            var t = item.translated(by: offset)
+            t.id = UUID()
+            ids.insert(t.id)
+            copy.texts.append(t)
         }
         for item in fragment.images {
             var m = item.translated(by: offset)
@@ -203,6 +234,34 @@ extension Drawing {
         guard let index = math.firstIndex(where: { $0.id == mathID }) else { return self }
         copy.math[index].latex = latex
         copy.math[index].size = size
+        return copy
+    }
+
+    /// Adds a text item on top of the text layer.
+    public func addingText(_ item: TextItem) -> Drawing {
+        var copy = self
+        copy.texts.append(item)
+        return copy
+    }
+
+    /// Changes the font of the text items with these IDs, keeping their top-left corners.
+    public func settingTextStyle(_ ids: Set<UUID>, to style: TextStyle) -> Drawing {
+        var copy = self
+        copy.texts = texts.map { item in
+            guard ids.contains(item.id), item.style != style else { return item }
+            var t = item
+            t.style = style
+            t.size = TextRenderer.layoutSize(text: t.text, fontSize: t.fontSize, style: style)
+            return t
+        }
+        return copy
+    }
+
+    /// Replaces the text item with the same ID (after editing it). Unknown IDs are ignored.
+    public func replacingText(_ item: TextItem) -> Drawing {
+        var copy = self
+        guard let index = texts.firstIndex(where: { $0.id == item.id }) else { return self }
+        copy.texts[index] = item
         return copy
     }
 }

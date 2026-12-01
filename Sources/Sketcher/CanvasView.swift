@@ -6,11 +6,13 @@ struct CanvasView: NSViewRepresentable {
     var tool: Tool
     var color: RGBA
     var swatch: Int
+    var textStyle = TextStyle.sans
     var screenWidth: CGFloat
     var documentName: String
     var theme: Theme
     var showsInk = true
     var showsMath = true
+    var showsText = true
     var onChange: (Drawing, String) -> Void
 
     func makeNSView(context: Context) -> CanvasNSView {
@@ -28,11 +30,13 @@ struct CanvasView: NSViewRepresentable {
         view.tool = tool
         view.color = color
         view.swatch = swatch
+        view.textStyle = textStyle
         view.screenWidth = screenWidth
         view.documentName = documentName
         view.theme = theme
         view.showsInk = showsInk
         view.showsMath = showsMath
+        view.showsText = showsText
         view.onChange = onChange
     }
 }
@@ -55,11 +59,13 @@ struct ContentView: View {
             tool: tools.effectiveTool,
             color: tools.color(in: theme),
             swatch: tools.swatch,
+            textStyle: tools.textStyle,
             screenWidth: tools.screenWidth(for: tools.effectiveTool),
             documentName: fileURL?.deletingPathExtension().lastPathComponent ?? "Sketch",
             theme: theme,
             showsInk: tools.showsInk,
             showsMath: tools.showsMath,
+            showsText: tools.showsText,
             onChange: { newDrawing, actionName in
                 document.apply(newDrawing, actionName: actionName, undoManager: undoManager)
             }

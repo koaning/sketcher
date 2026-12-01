@@ -78,13 +78,16 @@ public enum Renderer {
         draw(stroke, path: Smoothing.path(for: stroke.points), theme: theme, in: ctx)
     }
 
-    /// Draws every layer: images first, then math, ink on top. Assumes canvas coordinates.
+    /// Draws every layer: images first, then math, then text, ink on top. Assumes canvas coordinates.
     public static func drawLayers(of drawing: Drawing, theme: Theme, in ctx: CGContext) {
         for item in drawing.images {
             ImageRenderer.draw(item, in: ctx)
         }
         for item in drawing.math {
             MathRenderer.draw(item, theme: theme, in: ctx)
+        }
+        for item in drawing.texts {
+            TextRenderer.draw(item, theme: theme, in: ctx)
         }
         draw(drawing.strokes.map { ($0, Smoothing.path(for: $0.points)) }, theme: theme, in: ctx)
     }
