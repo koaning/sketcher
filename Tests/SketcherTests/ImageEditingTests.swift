@@ -99,6 +99,45 @@ extension SelectionTests {
             ToolState.shared.tool = .pen
         }
 
+        /// What Finder puts on the drag pasteboard: file URLs. Non-pictures are ignored.
+        @Test func droppedPictureFilesLandSideBySide() throws {
+            let h = Harness()
+            h.settle()
+            let folder = FileManager.default.temporaryDirectory
+                .appendingPathComponent("sketcher-tests-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let png = folder.appendingPathComponent("wide.png")
+            let jpeg = folder.appendingPathComponent("tall.jpg")
+            let text = folder.appendingPathComponent("notes.txt")
+            try Self.png(width: 200, height: 100).write(to: png)
+            let image = try #require(NSImage(data: Self.png(width: 100, height: 200)))
+            let rep = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+            try #require(rep.representation(using: .jpeg, properties: [:])).write(to: jpeg)
+            try Data("hi".utf8).write(to: text)
+
+            let pb = NSPasteboard(name: .init("sketcher-tests-\(UUID().uuidString)"))
+            pb.clearContents()
+            pb.writeObjects([png, jpeg, text] as [NSURL])
+            #expect(h.canvas.hasImages(on: pb))
+
+            let center = CGPoint(x: 500, y: 400)
+            let items = h.canvas.imageItems(from: pb, centeredAt: center)
+            #expect(items.count == 2)
+            let (a, b) = (items[0], items[1])
+            #expect(close(a.size.width / a.size.height, 2) && close(b.size.width / b.size.height, 0.5))
+            #expect(close(a.center.y, center.y) && close(b.center.y, center.y))
+            // Side by side with a gap, the pair centered on the drop point.
+            #expect(a.center.x + a.size.width / 2 < b.center.x - b.size.width / 2)
+            let left = a.center.x - a.size.width / 2, right = b.center.x + b.size.width / 2
+            #expect(close((left + right) / 2, center.x))
+
+            let onlyText = NSPasteboard(name: .init("sketcher-tests-\(UUID().uuidString)"))
+            onlyText.clearContents()
+            onlyText.writeObjects([text] as [NSURL])
+            #expect(!h.canvas.hasImages(on: onlyText))
+        }
+
         @Test func clickingSelectsAPictureAndDraggingOverItLassos() throws {
             let (h, item) = try setUp()
             // Some ink on top of the picture, away from its center.

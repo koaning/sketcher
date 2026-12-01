@@ -296,6 +296,11 @@ extension CanvasNSView {
         if sources.isEmpty, let type = imageType(on: pasteboard), let data = pasteboard.data(forType: type) {
             sources = [data]
         }
+        return imageItems(fromSources: sources, centeredAt: point)
+    }
+
+    /// Image items for encoded pictures (PNG, JPEG, …), laid out like `imageItems(from:centeredAt:)`.
+    func imageItems(fromSources sources: [Data], centeredAt point: CGPoint) -> [ImageItem] {
         let prepared = sources.compactMap { ImageImport.prepare($0) }
         guard !prepared.isEmpty else { return [] }
 
@@ -331,16 +336,77 @@ extension CanvasNSView {
         selection = Set(items.map(\.id))
     }
 
+    /// File promises for pictures: what the screenshot thumbnail, Photos and some browsers drag.
+    /// The file only exists once we ask for it, so these can't be read straight off the pasteboard.
+    private func imagePromises(on pasteboard: NSPasteboard) -> [NSFilePromiseReceiver] {
+        let receivers = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
+        return receivers.filter { receiver in
+            receiver.fileTypes.contains { UTType($0)?.conforms(to: .image) == true }
+        }
+    }
+
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        hasImages(on: sender.draggingPasteboard) ? .copy : []
+        let pasteboard = sender.draggingPasteboard
+        return hasImages(on: pasteboard) || !imagePromises(on: pasteboard).isEmpty ? .copy : []
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         let p = viewport.toCanvas(convert(sender.draggingLocation, from: nil))
         let items = imageItems(from: sender.draggingPasteboard, centeredAt: p)
-        guard !items.isEmpty else { return false }
-        window?.makeFirstResponder(self)
-        insertImages(items, actionName: items.count == 1 ? "Drop Image" : "Drop Images")
+        if !items.isEmpty {
+            window?.makeFirstResponder(self)
+            insertImages(items, actionName: items.count == 1 ? "Drop Image" : "Drop Images")
+            return true
+        }
+        let promises = imagePromises(on: sender.draggingPasteboard)
+        guard !promises.isEmpty else { return false }
+        receive(promises, centeredAt: p)
         return true
     }
+
+    /// Has the promised pictures written to a scratch folder, then drops them all at once at `point`.
+    private func receive(_ promises: [NSFilePromiseReceiver], centeredAt point: CGPoint) {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Sketcher-drop-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            return
+        }
+        let received = ReceivedFiles()
+        let group = DispatchGroup()
+        for promise in promises {
+            // The reader runs once per promised file, successful or not.
+            for _ in promise.fileTypes { group.enter() }
+            promise.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: Self.promiseQueue) { url, error in
+                if error == nil, let data = try? Data(contentsOf: url) { received.append(data) }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { [weak self] in
+            try? FileManager.default.removeItem(at: folder)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let items = self.imageItems(fromSources: received.all, centeredAt: point)
+                guard !items.isEmpty else { return }
+                self.window?.makeFirstResponder(self)
+                self.insertImages(items, actionName: items.count == 1 ? "Drop Image" : "Drop Images")
+            }
+        }
+    }
+
+    private static let promiseQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+}
+
+/// Picture data collected from file promises, which arrive on a background queue.
+private final class ReceivedFiles: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data: [Data] = []
+
+    func append(_ item: Data) { lock.withLock { data.append(item) } }
+    var all: [Data] { lock.withLock { data } }
 }
