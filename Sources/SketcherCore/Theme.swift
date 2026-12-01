@@ -61,6 +61,11 @@ public struct Theme: Equatable, Sendable {
         color(swatch: item.swatch, fallback: item.color)
     }
 
+    /// The color a text item shows in this theme.
+    public func color(for item: TextItem) -> RGBA {
+        color(swatch: item.swatch, fallback: item.color)
+    }
+
     /// Palette color for `swatch`, or `fallback` for custom colors.
     public func color(swatch: Int?, fallback: RGBA) -> RGBA {
         if let slot = swatch, palette.indices.contains(slot) { return palette[slot] }

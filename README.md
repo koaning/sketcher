@@ -31,12 +31,13 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | Straight line | Hold ⇧ while drawing with the pen or marker. The line snaps to 15° steps; let go of ⇧ mid-stroke to go back to freehand. |
 | Snap to grid | Hold ⌥ while drawing for a straight line from grid point to grid point (the dots or grid you see; on a plain background the same spacing applies). Add ⇧ to also keep 15° angles. |
 | Select | `S` (the lasso). Draw a loop around strokes or math, then drag to move, or drag the round handle on the corner to resize. ⌫ deletes, ⌘X / ⌘C / ⌘V cut, copy and paste, ⌘A selects everything, Esc deselects. Right-click for the same actions. |
+| Text | `T`, then click where the text should go and type, or dictate (press the dictation key, or Edit ▸ Start Dictation). Return starts a new line; Esc, ⌘↩ or a click elsewhere finishes. The size buttons in the strip (or `[` / `]`) pick small, medium or large text, the swatches its color, and the **Ag** menu below the sizes (shown with the text tool) its font: Sans, Serif, Rounded or Mono. All of these change the text you're typing too. Tools ▸ Font also changes selected text. Every font ships with macOS, so boards look the same on any Mac. Click text with `T` (or double-click it with Select, or select it and press Return) to edit it. It selects, moves and erases like everything else, and the corner handle resizes it. Removing all the text deletes the item. |
 | Convert to LaTeX | Select handwriting, then the **LaTeX** button above it (or ⌘L). Claude reads it and the typeset math takes its place. |
 | Edit LaTeX | Double-click a math item, or select it and press Return. ⌘↩ to apply. |
 | Revert to Ink | The squiggle button on a selected math item brings the original handwriting back. ⌥⌘C copies the LaTeX source. |
 | Images | ⌘V pastes a picture (a screenshot, an image copied from another app, or image files from Finder), or drop image files on the canvas. Pictures sit under the math and ink so you can draw on them; the eraser leaves them alone. Click one to select it. Then drag the corner handle to resize, drag the knob above it to rotate (⇧ snaps to 15°), or use ⌘[ / ⌘] to turn it 90°. |
 | Crop | Double-click a picture, or select it and press Return (or the crop button). Drag the handles, or drag inside to move the crop, then Return or **Done** to apply. Esc cancels. Cropping never throws pixels away: Reset Crop brings the whole picture back. |
-| Layers | View ▸ Show Math Layer / Show Ink Layer. Math sits underneath, ink on top. Hidden layers can't be selected or erased. |
+| Layers | View ▸ Show Math Layer / Show Text Layer / Show Ink Layer. Math sits underneath, then text, ink on top. Hidden layers can't be selected or erased. |
 | Colors | `1`–`6`, or the swatches |
 | Line width | `[` / `]` |
 | Pan | two-finger scroll, space-drag, or middle-drag |
@@ -66,7 +67,7 @@ Light and dark each have their own six colors (ink black / chalk white, gray, bl
 
 ## Web / anywidget
 
-`web/` is a TypeScript port of the board for browsers, built to run as an [anywidget](https://anywidget.dev) in Jupyter and marimo. It reads and writes the same `.sketcher` JSON and does what the Mac app does, including the math layer, except pictures: it doesn't show them yet, and saving a board there drops them. The rest:
+`web/` is a TypeScript port of the board for browsers, built to run as an [anywidget](https://anywidget.dev) in Jupyter and marimo. It reads and writes the same `.sketcher` JSON and does what the Mac app does, including the math layer, except pictures and text: it doesn't show them yet, and saving a board there drops them. The rest:
 
 - Math is typeset with [MathJax](https://www.mathjax.org) (SVG, bundled, works offline), which handles `align`, `\dfrac`, `\operatorname` and friends natively.
 - Convert to LaTeX runs `claude -p` in the Python kernel, with the same flags as the Mac app, so it uses your Claude login. The dev server (`npm run dev`) does the same for the standalone page. Pass `Sketcher(claude_path=..., latex_model=...)`, or set `SKETCHER_CLAUDE` / `SKETCHER_LATEX_MODEL`, if needed.

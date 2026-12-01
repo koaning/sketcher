@@ -21,7 +21,8 @@ extension CanvasNSView {
 
     /// Everything that can be selected: what's on the visible layers, plus all images.
     var selectableIDs: Set<UUID> {
-        Set(visibleStrokes.map(\.id)).union(visibleMath.map(\.id)).union(drawing.images.map(\.id))
+        Set(visibleStrokes.map(\.id)).union(visibleMath.map(\.id)).union(visibleTexts.map(\.id))
+            .union(drawing.images.map(\.id))
     }
 
     /// Drops selected IDs that no longer exist or sit on a hidden layer.
@@ -109,6 +110,12 @@ extension CanvasNSView {
             beginRotate(grabbing: p)
             return
         }
+        let textHit = HitTest.textItem(at: p, in: visibleTexts, slack: slack)
+        if clickCount >= 2, let id = textHit {
+            selection = [id]
+            editText(nil)
+            return
+        }
         let mathHit = HitTest.mathItem(at: p, in: visibleMath, slack: slack)
         if clickCount >= 2, let id = mathHit {
             selection = [id]
@@ -124,8 +131,8 @@ extension CanvasNSView {
             beginMove(at: p)
             return
         }
-        // Math items can be grabbed directly, without lassoing them first.
-        if let id = HitTest.mathItem(at: p, in: visibleMath, slack: slack) {
+        // Text and math items can be grabbed directly, without lassoing them first.
+        if let id = textHit ?? mathHit {
             selection = [id]
             beginMove(at: p)
             return
@@ -195,8 +202,9 @@ extension CanvasNSView {
             if max(box.width, box.height) * viewport.scale > 4 {
                 let strokes = HitTest.strokesInLasso(points, strokes: visibleStrokes)
                 let math = HitTest.mathItemsInLasso(points, items: visibleMath)
+                let texts = HitTest.textItemsInLasso(points, items: visibleTexts)
                 let images = HitTest.imagesInLasso(points, items: drawing.images)
-                selection = Set(strokes).union(math).union(images)
+                selection = Set(strokes).union(math).union(texts).union(images)
             } else if let id = HitTest.image(at: p, in: drawing.images) {
                 // A click (not a drag) on a picture selects it. Dragging over one lassos, so the
                 // ink drawn on top of it can still be selected.
@@ -290,9 +298,12 @@ extension CanvasNSView {
             ctx.setLineWidth(1 * px)
             ctx.setLineDash(phase: 0, lengths: [4 * px, 3 * px])
             ctx.strokePath()
-            // Math items show their own box so a single item reads as "an object".
+            // Math and text items show their own box so a single item reads as "an object".
+            ctx.setFillColor(accent.copy(alpha: 0.07) ?? accent)
             for item in selectedMathItems {
-                ctx.setFillColor(accent.copy(alpha: 0.07) ?? accent)
+                ctx.fill(item.bounds.applying(transform))
+            }
+            for item in selectedTextItems {
                 ctx.fill(item.bounds.applying(transform))
             }
             // In a mixed selection, each picture gets its own outline.
@@ -352,9 +363,11 @@ extension CanvasNSView {
         let math = selectedMathItems
         let images = selectedImages
         let single = math.count == 1 && selectedStrokeIDs.isEmpty ? math[0] : nil
+        let text = singleSelectedText
         let model = SelectionBar(
             canConvert: !selectedStrokeIDs.isEmpty,
-            canEdit: single != nil,
+            canEdit: single != nil || text != nil,
+            editsText: text != nil,
             canRevert: math.contains { !$0.ink.isEmpty },
             canCopyLatex: !math.isEmpty,
             canCrop: singleSelectedImage != nil,
@@ -392,7 +405,7 @@ extension CanvasNSView {
     func perform(_ action: SelectionBar.Action) {
         switch action {
         case .convert: convertToLatex(nil)
-        case .edit: editLatex(nil)
+        case .edit: if singleSelectedText != nil { editText(nil) } else { editLatex(nil) }
         case .revert: revertToInk(nil)
         case .copyLatex: copyLatex(nil)
         case .crop: cropImage(nil)
@@ -408,7 +421,9 @@ extension CanvasNSView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let p = viewport.toCanvas(location(of: event))
-        let hit = HitTest.mathItem(at: p, in: visibleMath, slack: 4 / viewport.scale)
+        let slack = 4 / viewport.scale
+        let hit = HitTest.textItem(at: p, in: visibleTexts, slack: slack)
+            ?? HitTest.mathItem(at: p, in: visibleMath, slack: slack)
             ?? HitTest.image(at: p, in: drawing.images)
         if let id = hit, !selection.contains(id) {
             selection = [id]
@@ -421,6 +436,7 @@ extension CanvasNSView {
             menu.addItem(item)
         }
         if !selectedStrokeIDs.isEmpty { add("Convert to LaTeX", #selector(convertToLatex(_:))) }
+        if singleSelectedText != nil { add("Edit Text", #selector(editText(_:))) }
         if selectedMathItems.count == 1 && selectedStrokeIDs.isEmpty { add("Edit LaTeX…", #selector(editLatex(_:))) }
         if selectedMathItems.contains(where: { !$0.ink.isEmpty }) { add("Revert to Ink", #selector(revertToInk(_:))) }
         if !selectedMathItems.isEmpty { add("Copy LaTeX", #selector(copyLatex(_:))) }
@@ -524,10 +540,13 @@ extension CanvasNSView {
         if let png = Renderer.pngData(for: fragment.drawing, theme: theme) {
             pasteboard.setData(png, forType: .png)
         }
-        let latex = selectedMathItems.map(\.latex)
-        if !latex.isEmpty && selectedStrokeIDs.isEmpty {
+        // Text and LaTeX also go out as plain text, top to bottom.
+        let strings = (selectedTextItems.map { ($0.origin.y, $0.text) } + selectedMathItems.map { ($0.origin.y, $0.latex) })
+            .sorted { $0.0 < $1.0 }
+            .map(\.1)
+        if !strings.isEmpty && selectedStrokeIDs.isEmpty {
             pasteboard.addTypes([.string], owner: nil)
-            pasteboard.setString(latex.joined(separator: "\n"), forType: .string)
+            pasteboard.setString(strings.joined(separator: "\n"), forType: .string)
         }
         return true
     }
@@ -673,6 +692,7 @@ extension CanvasNSView {
 
     @objc func toggleInkLayer(_ sender: Any?) { ToolState.shared.showsInk.toggle() }
     @objc func toggleMathLayer(_ sender: Any?) { ToolState.shared.showsMath.toggle() }
+    @objc func toggleTextLayer(_ sender: Any?) { ToolState.shared.showsText.toggle() }
 
     func showError(_ error: any Error, title: String) {
         let alert = NSAlert()
@@ -705,6 +725,8 @@ extension CanvasNSView: NSMenuItemValidation {
             return !selectedStrokeIDs.isEmpty
         case #selector(editLatex(_:)):
             return selectedMathItems.count == 1
+        case #selector(editText(_:)):
+            return singleSelectedText != nil && showsText
         case #selector(revertToInk(_:)):
             return selectedMathItems.contains { !$0.ink.isEmpty }
         case #selector(copyLatex(_:)):

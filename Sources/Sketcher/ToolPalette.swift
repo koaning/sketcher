@@ -52,7 +52,11 @@ struct ToolPalette: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(["Thin", "Medium", "Thick"][index] + " ([ / ])")
+                    .help((tools.tool == .text ? ["Small", "Medium", "Large"] : ["Thin", "Medium", "Thick"])[index]
+                          + " ([ / ])")
+                }
+                if tools.tool == .text {
+                    fontMenu
                 }
             }
 
@@ -111,6 +115,29 @@ struct ToolPalette: View {
         .padding(.horizontal, 4)
         .fixedSize()
         .glassEffect(.regular, in: .capsule)
+    }
+
+    /// Font for text: "Ag" in the current font, with a menu of the built-in styles.
+    private var fontMenu: some View {
+        Menu {
+            Picker("Font", selection: Binding(get: { tools.textStyle }, set: { tools.selectTextStyle($0) })) {
+                ForEach(TextStyle.allCases, id: \.self) { style in
+                    Text(style.title).tag(style)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Text("Ag")
+                .font(tools.textStyle.previewFont(size: 12))
+                .foregroundStyle(ink)
+                .frame(width: cell, height: 20)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Font: \(tools.textStyle.title)")
     }
 
     private var divider: some View {
