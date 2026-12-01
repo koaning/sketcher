@@ -89,6 +89,18 @@ board.save("notes.sketcher")
 
 Browsers keep ⌘1 for switching tabs, so Actual Size is ⇧0 on the web. The View menu's layer toggles live in the right-click menu on empty canvas.
 
+## Drawing notebook (moku)
+
+`moku/` turns the board into a notebook: a view for [moku](https://github.com/marimo-team/moku) where you sketch something, lasso it, press **Ask** (⌘K) and say what it should be. Claude writes a marimo cell and its live output (a slider, a chart, a table) replaces the drawing on the board. Select a card with some notes drawn on it and Ask again to change it. The board is saved inside the notebook, which stays a normal marimo file.
+
+```sh
+scripts/moku.sh
+```
+
+That's all: the first run fetches and sets up moku in `.moku/` (gitignored, a few minutes), then it starts everything and opens your browser. Click `drawing.py`.
+
+See [moku/README.md](moku/README.md). The web board gained what this needs, which any host can use: embed items (cards the host fills, with `mountEmbed`) and an Ask action (`ask`). Boards with embeds still open in the Mac app, which shows the loose ink but not the cards, and drops the cards if it saves.
+
 ## Layout
 
 - `Sources/SketcherCore`: the model (ink layer + math layer), edits, smoothing, hit testing, viewport math, theme and rendering. Unit tested.
@@ -96,4 +108,5 @@ Browsers keep ⌘1 for switching tabs, so Actual Size is ⇧0 on the web. The Vi
 - `Vendor/SwiftMath`: LaTeX typesetting, patched so its fonts load from inside the app bundle.
 - `web/`: the browser version. `src/core` is the model (no DOM), `src/render` draws with Canvas 2D, `src/canvas` is the component, and `src/widget.ts` is the anywidget entry.
 - `python/`: the `sketcher` anywidget package and a marimo demo.
+- `moku/`: the Drawing view for moku (plugin, dev-server bridge to `claude -p`, demo notebook); `scripts/moku.sh` installs and runs it in a moku checkout.
 - `scripts/build-app.sh`: wraps the SwiftPM binary into `build/Sketcher.app`, generating the icon with `scripts/make-icon.swift`.

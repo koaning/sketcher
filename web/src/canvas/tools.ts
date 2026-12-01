@@ -1,4 +1,5 @@
-export type Tool = "pen" | "marker" | "eraser" | "select";
+/** `connect` drags a wire from one card to another (only when the host can connect cards). */
+export type Tool = "pen" | "marker" | "eraser" | "select" | "connect";
 
 /** Thin / medium / thick, in view points. */
 export const PEN_WIDTHS = [1.5, 2.5, 6] as const;
@@ -33,6 +34,6 @@ export class ToolState {
   /** Picking a color goes back to drawing. */
   selectSwatch(index: number): void {
     this.swatch = index;
-    if (this.tool === "eraser" || this.tool === "select") this.tool = "pen";
+    if (this.tool === "eraser" || this.tool === "select" || this.tool === "connect") this.tool = "pen";
   }
 }
