@@ -129,7 +129,8 @@ final class CanvasNSView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        registerForDraggedTypes([.fileURL, .png, .tiff])
+        // Picture files, raw picture data, and file promises (e.g. the screenshot thumbnail).
+        registerForDraggedTypes([.fileURL, .png, .tiff] + NSFilePromiseReceiver.readableDraggedTypes.map { .init($0) })
     }
 
     @available(*, unavailable)
