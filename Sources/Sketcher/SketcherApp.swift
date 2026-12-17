@@ -75,6 +75,13 @@ struct SketcherCommands: Commands {
             Divider()
         }
 
+        CommandMenu("Insert") {
+            Button(WidgetKind.chartAxes.title) { send(#selector(CanvasNSView.insertChartAxes(_:))) }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+            Button(WidgetKind.chartQuadrants.title) { send(#selector(CanvasNSView.insertChartQuadrants(_:))) }
+                .keyboardShortcut("a", modifiers: [.command, .shift, .option])
+        }
+
         CommandMenu("Tools") {
             Button("Pen") { ToolState.shared.tool = .pen }
             Button("Marker") { ToolState.shared.tool = .marker }

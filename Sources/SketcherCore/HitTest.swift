@@ -154,3 +154,17 @@ extension HitTest {
         items.last { $0.contains(p, slack: slack) }?.id
     }
 }
+
+// MARK: Widgets
+
+extension HitTest {
+    /// Widgets whose plot area's center is inside the lasso.
+    public static func widgetsInLasso(_ lasso: [CGPoint], items: [WidgetItem]) -> [WidgetItem.ID] {
+        items.filter { contains(polygon: lasso, point: CGPoint(x: $0.plotRect.midX, y: $0.plotRect.midY)) }.map(\.id)
+    }
+
+    /// The topmost widget under `p` (with some slack), if any.
+    public static func widget(at p: CGPoint, in items: [WidgetItem], slack: CGFloat = 0) -> WidgetItem.ID? {
+        items.last { $0.contains(p, slack: slack) }?.id
+    }
+}

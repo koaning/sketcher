@@ -74,6 +74,8 @@ struct ToolPalette: View {
             divider
 
             VStack(spacing: 0) {
+                widgetMenu
+
                 Menu {
                     Picker("Background", selection: background) {
                         Label("Plain", systemImage: "square").tag(CanvasBackground.plain)
@@ -138,6 +140,29 @@ struct ToolPalette: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Font: \(tools.textStyle.title)")
+    }
+
+    /// Inserts a widget (chart axes) under the pointer or in the middle of the board.
+    private var widgetMenu: some View {
+        Menu {
+            Button("Chart Axes (⇧⌘A)", systemImage: "chart.xyaxis.line") {
+                NSApp.sendAction(#selector(CanvasNSView.insertChartAxes(_:)), to: nil, from: nil)
+            }
+            Button("Four-Quadrant Axes (⌥⇧⌘A)", systemImage: "plus") {
+                NSApp.sendAction(#selector(CanvasNSView.insertChartQuadrants(_:)), to: nil, from: nil)
+            }
+        } label: {
+            Image(systemName: "chart.xyaxis.line")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(ink)
+                .frame(width: cell, height: 20)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Insert chart axes")
     }
 
     private var divider: some View {
