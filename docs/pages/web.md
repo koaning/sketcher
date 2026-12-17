@@ -7,7 +7,7 @@ blurb: The TypeScript port of the board, its dev server, and what it supports.
 
 ## What it supports
 
-The web version does what the Mac app does, including the math layer, **except pictures and text**: it doesn't show them yet, and saving a board there drops them.
+The web version does what the Mac app does, including the math layer, **except pictures, text and chart axes**: it doesn't show them yet (it still opens boards that have them), and saving a board there drops them.
 
 - Math is typeset with [MathJax](https://www.mathjax.org) (SVG, bundled, works offline), which handles `align`, `\dfrac`, `\operatorname` and friends natively.
 - Convert to LaTeX runs `claude -p`, with the same flags as the Mac app: in the Python kernel for the widget, or in the dev server for the standalone page.

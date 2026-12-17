@@ -33,7 +33,7 @@ SITE_URL = "https://koaning.github.io/sketcher/"
 # The nav taxonomy lives here; per-page display text lives in each .md's front matter.
 SECTIONS_STRUCTURE: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Getting started", ("install",)),
-    ("Using Sketcher", ("drawing", "selection", "text", "latex", "images", "canvas")),
+    ("Using Sketcher", ("drawing", "selection", "text", "latex", "images", "charts", "canvas")),
     ("Notebooks & the web", ("python", "web")),
     ("Reference", ("shortcuts", "file-format", "development")),
 )

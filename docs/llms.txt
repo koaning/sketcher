@@ -1,6 +1,6 @@
 # Sketcher
 
-> A simple whiteboard for macOS, inspired by the feel of Linea Sketch on iPad: an edgeless canvas, a small floating tool strip, text in four fonts, pasted pictures you can crop, and handwritten math that Claude Code converts into typeset LaTeX. There is also a TypeScript port that runs as an anywidget in Jupyter and marimo.
+> A simple whiteboard for macOS, inspired by the feel of Linea Sketch on iPad: an edgeless canvas, a small floating tool strip, text in four fonts, pasted pictures you can crop, chart axes to sketch charts on, and handwritten math that Claude Code converts into typeset LaTeX. There is also a TypeScript port that runs as an anywidget in Jupyter and marimo.
 
 Repository: https://github.com/koaning/sketcher
 Docs: https://koaning.github.io/sketcher/docs/
@@ -8,10 +8,10 @@ Docs: https://koaning.github.io/sketcher/docs/
 ## Overview
 
 - **Platform**: native macOS app (SwiftUI + AppKit). Needs macOS 26 and Xcode 26 / Swift 6.2. Built from source: `make deploy` installs `/Applications/Sketcher.app`; `scripts/run.sh` builds and opens `build/Sketcher.app`.
-- **Layers** (bottom to top): pictures, math (typeset LaTeX), text, ink (pen and marker strokes).
+- **Layers** (bottom to top): pictures, chart widgets (axes and a light grid), math (typeset LaTeX), text, ink (pen and marker strokes).
 - **LaTeX conversion**: select handwriting, press ⌘L. Runs `claude -p` (Claude Code) with the user's existing login and no tools; only a PNG of the selection is sent. Typesetting uses a vendored SwiftMath (Mac) or MathJax (web).
-- **Files**: `.sketcher` boards are JSON (version 4): `strokes`, `math`, `images`, `texts`, `background`. Points are `[x, y]` arrays, colors `{r, g, b, a}` in 0–1, and an optional `swatch` (0–5) ties an item to the light/dark palette.
-- **Notebooks**: `from sketcher import Sketcher`; `board = Sketcher.load("notes.sketcher")`; `board.drawing` is the live JSON dict; `board.save(path)`. The web/widget version doesn't show pictures or text yet and drops them when saving.
+- **Files**: `.sketcher` boards are JSON (version 5): `strokes`, `math`, `images`, `texts`, `widgets`, `background`. Points are `[x, y]` arrays, colors `{r, g, b, a}` in 0–1, and an optional `swatch` (0–5) ties an item to the light/dark palette.
+- **Notebooks**: `from sketcher import Sketcher`; `board = Sketcher.load("notes.sketcher")`; `board.drawing` is the live JSON dict; `board.save(path)`. The web/widget version doesn't show pictures, text or charts yet and drops them when saving.
 
 ## Docs
 
@@ -23,6 +23,7 @@ Each page is plain Markdown.
 - [Text](https://koaning.github.io/sketcher/docs/text.md): typing and dictation, sizes, colors, fonts (Sans, Serif, Rounded, Mono).
 - [LaTeX conversion](https://koaning.github.io/sketcher/docs/latex.md): Claude Code setup, editing, Revert to Ink, what SwiftMath supports.
 - [Images & crop](https://koaning.github.io/sketcher/docs/images.md): paste and drop pictures, resize, rotate, non-destructive crop.
+- [Chart axes](https://koaning.github.io/sketcher/docs/charts.md): insert axes with a grid (⇧⌘A, ⌥⇧⌘A), draw over them, ⌥ snaps to their grid lines.
 - [Layers, colors & view](https://koaning.github.io/sketcher/docs/canvas.md): layer toggles, palettes, backgrounds, light/dark, pan, zoom, export.
 - [Python & anywidget](https://koaning.github.io/sketcher/docs/python.md): the `sketcher` package in Jupyter and marimo.
 - [Web version](https://koaning.github.io/sketcher/docs/web.md): the TypeScript port, dev server, tests and limits.

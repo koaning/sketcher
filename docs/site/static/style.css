@@ -275,7 +275,7 @@ code, pre, kbd { font-family: var(--mono); }
 .md-twin a { text-underline-offset: 2px; }
 .md-twin a:hover { color: var(--body); }
 
-.pager { margin-top: 3rem; display: flex; justify-content: space-between; gap: 1rem; }
+.pager { margin-top: 3rem; max-width: 68ch; display: flex; justify-content: space-between; gap: 1rem; }
 .pager-link {
   flex: 0 1 15rem;
   padding: 0.75rem 1rem;

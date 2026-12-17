@@ -15,6 +15,7 @@ Every page on this site has a Markdown twin: append `.md` to a docs URL (e.g. `d
 - [Text](text.md): type or dictate onto the board, in four fonts.
 - [LaTeX conversion](latex.md): turn handwritten math into typeset LaTeX with Claude.
 - [Images & crop](images.md): paste, resize, rotate and crop pictures.
+- [Chart axes](charts.md): stamp axes and a light grid onto the board, then sketch a chart over them.
 - [Layers, colors & view](canvas.md): layers, palettes, backgrounds, light/dark, pan, zoom and export.
 
 ## Notebooks & the web

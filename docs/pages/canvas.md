@@ -5,12 +5,13 @@ blurb: Layers, light and dark palettes, backgrounds, panning, zooming and export
 
 ## Layers
 
-A board has four fixed layers. From the bottom up:
+A board has five fixed layers. From the bottom up:
 
 1. **Pictures**: pasted and dropped images.
-2. **Math**: typeset LaTeX.
-3. **Text**: typed or dictated text.
-4. **Ink**: pen and marker strokes, always on top.
+2. **Charts**: [chart axes](charts.md) and their grids.
+3. **Math**: typeset LaTeX.
+4. **Text**: typed or dictated text.
+5. **Ink**: pen and marker strokes, always on top.
 
 **View ▸ Show Math Layer / Show Text Layer / Show Ink Layer** hide and show them. Hidden layers can't be selected or erased, which makes them a handy way to work on one layer without disturbing the others.
 

@@ -215,6 +215,44 @@ extension SelectionTests {
             h.canvas.cancelCrop()
         }
 
+        @Test func charts() throws {
+            reset()
+            let h = Harness(size: Self.size)
+            let axes = WidgetItem(kind: .chartAxes, origin: CGPoint(x: 168, y: 96), columns: 14, rows: 10)
+            let quads = WidgetItem(kind: .chartQuadrants, origin: CGPoint(x: 600, y: 96), columns: 14, rows: 14)
+            var board = h.document.drawing
+            board.widgets = [axes, quads]
+            func ink(_ points: [CGPoint], swatch: Int) {
+                board.strokes.append(Stroke(tool: .pen, color: Theme.lightPalette[swatch], swatch: swatch,
+                                            width: 2.5, points: points))
+            }
+            // A growth curve over the corner axes.
+            let p = axes.plotRect
+            ink((0...56).map { i in
+                let x = p.minX + 6 + Double(i) * (p.width - 12) / 56
+                return CGPoint(x: x, y: p.maxY - 8 - (p.height - 30) / (1 + exp(-(x - p.midX) / 30)))
+            }, swatch: 2)
+            // A parabola and a sine wave over the four-quadrant axes.
+            let o = quads.axisOrigin
+            ink((0...48).map { i in
+                let x = o.x - 120 + Double(i) * 5
+                return CGPoint(x: x, y: o.y + 72 - pow((x - o.x) / 120, 2) * 220)
+            }, swatch: 4)
+            ink((0...80).map { i in
+                let x = o.x - 160 + Double(i) * 4
+                return CGPoint(x: x, y: o.y - 60 * sin((x - o.x) / 32))
+            }, swatch: 2)
+            h.document.drawing = board
+            h.settle()
+            try shoot(h, "charts", crop: CGRect(x: 120, y: 40, width: 860, height: 440))
+
+            ToolState.shared.tool = .select; h.settle()
+            h.canvas.selection = [axes.id]
+            h.settle()
+            try shoot(h, "charts-selected", crop: CGRect(x: 120, y: 30, width: 860, height: 450))
+            ToolState.shared.tool = .pen
+        }
+
         /// The home page picture: `docs/boards/hero.sketcher`, an ordinary board you can open and edit in
         /// Sketcher. The shot frames everything on it, to the right of the tool strip, without zooming in.
         @Test func hero() throws {

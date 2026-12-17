@@ -14,18 +14,20 @@ A `.sketcher` file is plain JSON: the Mac app's `Drawing` model, encoded with Sw
   "math": [],
   "strokes": [],
   "texts": [],
-  "version": 4
+  "version": 5,
+  "widgets": []
 }
 ```
 
 | Key | Type | Notes |
 | --- | --- | --- |
-| `version` | int | 1: strokes only. 2: adds `math`. 3: adds `images`. 4: adds `texts`. |
+| `version` | int | 1: strokes only. 2: adds `math`. 3: adds `images`. 4: adds `texts`. 5: adds `widgets`. |
 | `background` | string | `"plain"`, `"dots"` or `"grid"`. |
 | `strokes` | array | The ink layer. |
 | `math` | array | The math layer. Missing in version 1. |
 | `images` | array | The picture layer. Missing before version 3. |
 | `texts` | array | The text layer. Missing before version 4. |
+| `widgets` | array | The chart layer. Missing before version 5. |
 
 Readers treat missing layers as empty, so older boards open fine. The Mac app writes keys sorted and slashes unescaped.
 
@@ -88,6 +90,18 @@ Strokes, math and text have a `color` and an optional `swatch`: the palette slot
 | `size` | Displayed size of the cropped part, before rotation. |
 | `rotation` | Radians, clockwise on screen. |
 | `crop` | The visible part of the source as fractions of its width and height. `[[0, 0], [1, 1]]` shows it all. |
+
+## Widgets
+
+[Chart axes](charts.md) and any future templates.
+
+| Key | Notes |
+| --- | --- |
+| `id` | As above. |
+| `kind` | `"chartAxes"` (axes meeting in the bottom-left corner) or `"chartQuadrants"` (axes crossing in the middle). Widgets of a kind the reader doesn't know are skipped, so boards from newer versions still open. |
+| `origin` | Top-left corner of the gridded plot area. The axes, ticks and arrowheads extend a little outside it. |
+| `columns`, `rows` | Grid cells across and down, 2 to 200. |
+| `cellSize` | Side of one grid cell in canvas units. Inserted charts use the canvas grid spacing (24). |
 
 ## Reading a board from Python
 

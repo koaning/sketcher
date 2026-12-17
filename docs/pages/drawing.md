@@ -9,7 +9,7 @@ Sketcher has two kinds of ink and an eraser. Pick them with a key or from the st
 | --- | --- | --- |
 | Pen | `P` | Solid, smoothed strokes. |
 | Marker | `M` | A wide, translucent highlighter. |
-| Eraser | `E` | Removes every stroke, text or math item it touches; pictures are left alone. Flipping a tablet pen to its eraser end erases too. |
+| Eraser | `E` | Removes every stroke, text or math item it touches; pictures and [chart axes](charts.md) are left alone. Flipping a tablet pen to its eraser end erases too. |
 
 ## Colors and widths
 

@@ -60,6 +60,14 @@ Sketcher is happiest with one hand on the keyboard and one on the trackpad or pe
 | Snap rotation to 15° | Hold ⇧ while dragging the knob |
 | Apply / cancel a crop | Return / Esc |
 
+## Chart axes
+
+| Action | Keys |
+| --- | --- |
+| Insert chart axes | ⇧⌘A |
+| Insert four-quadrant axes | ⌥⇧⌘A |
+| Draw on the chart's grid lines | Hold ⌥ while drawing |
+
 ## View
 
 | Action | Keys |

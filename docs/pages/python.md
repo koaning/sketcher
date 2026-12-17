@@ -74,4 +74,4 @@ or set `SKETCHER_CLAUDE` / `SKETCHER_LATEX_MODEL` in the kernel's environment.
 
 ## Limits
 
-The widget is the web version, so it shares its [limits](web.md#what-it-supports): pictures and text aren't shown yet, and saving a board from the widget drops them.
+The widget is the web version, so it shares its [limits](web.md#what-it-supports): pictures, text and chart axes aren't shown yet, and saving a board from the widget drops them.
