@@ -27,6 +27,17 @@ public struct Theme: Equatable, Sendable {
         isDark ? RGBA(1, 1, 1, 0.045) : RGBA(0, 0, 0, 0.045)
     }
 
+    /// Grid inside a chart widget: a touch stronger than the canvas grid, so the plot area reads
+    /// on any background (and still sits quietly under the ink).
+    public var widgetGridColor: RGBA {
+        isDark ? RGBA(1, 1, 1, 0.075) : RGBA(0, 0, 0, 0.07)
+    }
+
+    /// Axes of a chart widget: softer than ink, so hand-drawn curves stand out on top.
+    public var widgetAxisColor: RGBA {
+        isDark ? RGBA(1, 1, 1, 0.55) : RGBA(0, 0, 0, 0.5)
+    }
+
     /// Ink on paper: black, gray, blue, red, green, yellow.
     public static let lightPalette: [RGBA] = [
         RGBA(0.11, 0.11, 0.12),

@@ -7,13 +7,15 @@ public enum CanvasBackground: String, Codable, Sendable, CaseIterable {
     case grid
 }
 
-/// The document model: four fixed layers plus a background style.
+/// The document model: five fixed layers plus a background style.
 ///
-/// From the bottom up: the image layer (`images`, pasted pictures), the math layer
-/// (`math`, typeset LaTeX), the text layer (`texts`) and the ink layer (`strokes`).
+/// From the bottom up: the image layer (`images`, pasted pictures), the widget layer (`widgets`,
+/// templates like chart axes), the math layer (`math`, typeset LaTeX), the text layer (`texts`)
+/// and the ink layer (`strokes`).
 public struct Drawing: Codable, Equatable, Sendable {
     /// 1: strokes only. 2: adds the math layer. 3: adds the image layer. 4: adds the text layer.
-    public static let currentVersion = 4
+    /// 5: adds the widget layer.
+    public static let currentVersion = 5
 
     public var version: Int
     /// The ink layer.
@@ -24,22 +26,25 @@ public struct Drawing: Codable, Equatable, Sendable {
     public var images: [ImageItem]
     /// The text layer.
     public var texts: [TextItem]
+    /// The widget layer.
+    public var widgets: [WidgetItem]
     public var background: CanvasBackground
 
     public init(
         strokes: [Stroke] = [], math: [MathItem] = [], images: [ImageItem] = [], texts: [TextItem] = [],
-        background: CanvasBackground = .dots
+        widgets: [WidgetItem] = [], background: CanvasBackground = .dots
     ) {
         self.version = Drawing.currentVersion
         self.strokes = strokes
         self.math = math
         self.images = images
         self.texts = texts
+        self.widgets = widgets
         self.background = background
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, strokes, math, images, texts, background
+        case version, strokes, math, images, texts, widgets, background
     }
 
     public init(from decoder: Decoder) throws {
@@ -50,6 +55,8 @@ public struct Drawing: Codable, Equatable, Sendable {
         math = try c.decodeIfPresent([MathItem].self, forKey: .math) ?? []
         images = try c.decodeIfPresent([ImageItem].self, forKey: .images) ?? []
         texts = try c.decodeIfPresent([TextItem].self, forKey: .texts) ?? []
+        // Version 4 and older have no widgets. Kinds from a newer version are skipped.
+        widgets = try c.decodeIfPresent([LossyWidget].self, forKey: .widgets)?.compactMap(\.item) ?? []
         background = try c.decode(CanvasBackground.self, forKey: .background)
     }
 
@@ -58,11 +65,12 @@ public struct Drawing: Codable, Equatable, Sendable {
         let ink = strokes.reduce(CGRect.null) { $0.union($1.bounds) }
         let withMath = math.reduce(ink) { $0.union($1.bounds) }
         let withText = texts.reduce(withMath) { $0.union($1.bounds) }
-        return images.reduce(withText) { $0.union($1.bounds) }
+        let withImages = images.reduce(withText) { $0.union($1.bounds) }
+        return widgets.reduce(withImages) { $0.union($1.bounds) }
     }
 
     public var isEmpty: Bool {
-        strokes.isEmpty && math.isEmpty && images.isEmpty && texts.isEmpty
+        strokes.isEmpty && math.isEmpty && images.isEmpty && texts.isEmpty && widgets.isEmpty
     }
 
     public func encoded() throws -> Data {
@@ -76,5 +84,14 @@ public struct Drawing: Codable, Equatable, Sendable {
         var drawing = try JSONDecoder().decode(Drawing.self, from: data)
         drawing.version = currentVersion
         return drawing
+    }
+}
+
+/// Decodes a widget, or nothing if it can't be read (an unknown kind from a newer version).
+struct LossyWidget: Decodable {
+    let item: WidgetItem?
+
+    init(from decoder: Decoder) throws {
+        item = try? WidgetItem(from: decoder)
     }
 }

@@ -19,10 +19,10 @@ extension CanvasNSView {
         drawing.bounds(of: selection)
     }
 
-    /// Everything that can be selected: what's on the visible layers, plus all images.
+    /// Everything that can be selected: what's on the visible layers, plus all images and widgets.
     var selectableIDs: Set<UUID> {
         Set(visibleStrokes.map(\.id)).union(visibleMath.map(\.id)).union(visibleTexts.map(\.id))
-            .union(drawing.images.map(\.id))
+            .union(drawing.images.map(\.id)).union(drawing.widgets.map(\.id))
     }
 
     /// Drops selected IDs that no longer exist or sit on a hidden layer.
@@ -53,7 +53,7 @@ extension CanvasNSView {
     }
 
     var isInSelectionGesture: Bool {
-        lasso != nil || moveAnchor != nil || scaleAnchor != nil || rotateCenter != nil
+        lasso != nil || moveAnchor != nil || scaleAnchor != nil || rotateCenter != nil || widgetResize != nil
     }
 
     /// Gap between the selection and its outline, in view points.
@@ -67,6 +67,9 @@ extension CanvasNSView {
         if let image = singleSelectedImage {
             let shown = image.applying(t)
             return ImageItem.corners(of: shown.localRect.insetBy(dx: -o, dy: -o), through: shown.transform)
+        }
+        if let resize = widgetResize {
+            return ImageItem.corners(of: resize.preview.bounds.insetBy(dx: -o, dy: -o), through: .identity)
         }
         let b = selectionBounds.applying(t)
         guard !b.isNull else { return nil }
@@ -103,7 +106,12 @@ extension CanvasNSView {
         let slack = 4 / viewport.scale
         let v = viewport.toView(p)
         if let handle = resizeHandleCenter, hypot(v.x - handle.x, v.y - handle.y) <= Self.resizeHandleRadius + 6 {
-            beginScale(grabbing: p)
+            // A lone widget grows by grid cells instead of scaling, so it stays on the grid.
+            if let widget = singleSelectedWidget {
+                beginWidgetResize(widget, grabbing: p)
+            } else {
+                beginScale(grabbing: p)
+            }
             return
         }
         if let knob = rotationKnobCenter, hypot(v.x - knob.x, v.y - knob.y) <= Self.resizeHandleRadius + 6 {
@@ -145,6 +153,8 @@ extension CanvasNSView {
     func selectMouseDragged(to p: CGPoint, flags: NSEvent.ModifierFlags = []) {
         if cropSession?.drag != nil {
             cropMouseDragged(to: p)
+        } else if widgetResize != nil {
+            continueWidgetResize(to: p)
         } else if rotateCenter != nil {
             continueRotate(to: p, flags: flags)
         } else if let anchor = scaleAnchor {
@@ -156,7 +166,7 @@ extension CanvasNSView {
             scaleFactor = max(0.05, min(20, t))
             needsDisplay = true
         } else if let anchor = moveAnchor {
-            moveOffset = CGVector(dx: p.x - anchor.x, dy: p.y - anchor.y)
+            moveOffset = widgetSnappedOffset(CGVector(dx: p.x - anchor.x, dy: p.y - anchor.y))
             needsDisplay = true
         } else if var points = lasso {
             let last = points[points.count - 1]
@@ -170,6 +180,8 @@ extension CanvasNSView {
     func selectMouseUp(at p: CGPoint) {
         if cropSession != nil {
             cropMouseUp()
+        } else if widgetResize != nil {
+            endWidgetResize()
         } else if rotateCenter != nil {
             endRotate()
         } else if let anchor = scaleAnchor {
@@ -204,10 +216,11 @@ extension CanvasNSView {
                 let math = HitTest.mathItemsInLasso(points, items: visibleMath)
                 let texts = HitTest.textItemsInLasso(points, items: visibleTexts)
                 let images = HitTest.imagesInLasso(points, items: drawing.images)
-                selection = Set(strokes).union(math).union(texts).union(images)
-            } else if let id = HitTest.image(at: p, in: drawing.images) {
-                // A click (not a drag) on a picture selects it. Dragging over one lassos, so the
-                // ink drawn on top of it can still be selected.
+                let widgets = HitTest.widgetsInLasso(points, items: drawing.widgets)
+                selection = Set(strokes).union(math).union(texts).union(images).union(widgets)
+            } else if let id = HitTest.widget(at: p, in: drawing.widgets) ?? HitTest.image(at: p, in: drawing.images) {
+                // A click (not a drag) on a widget or picture selects it. Dragging over one lassos,
+                // so the ink drawn on top of it can still be selected.
                 selection = [id]
             }
             // A click anywhere else leaves the selection cleared.
@@ -237,7 +250,8 @@ extension CanvasNSView {
     }
 
     func cancelSelectionGesture() {
-        if moveAnchor != nil || scaleAnchor != nil || rotateCenter != nil { NSCursor.pop() }
+        if moveAnchor != nil || scaleAnchor != nil || rotateCenter != nil || widgetResize != nil { NSCursor.pop() }
+        widgetResize = nil
         moveAnchor = nil
         moveOffset = .zero
         scaleAnchor = nil
@@ -424,6 +438,7 @@ extension CanvasNSView {
         let slack = 4 / viewport.scale
         let hit = HitTest.textItem(at: p, in: visibleTexts, slack: slack)
             ?? HitTest.mathItem(at: p, in: visibleMath, slack: slack)
+            ?? HitTest.widget(at: p, in: drawing.widgets)
             ?? HitTest.image(at: p, in: drawing.images)
         if let id = hit, !selection.contains(id) {
             selection = [id]

@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 /// every change is reported through `onChange` so the document can record it (with undo).
 /// Selection, clipboard and "Convert to LaTeX" live in `CanvasNSView+Selection.swift`;
 /// pasted pictures (rotating, cropping) in `CanvasNSView+ImageEditing.swift`; typing and editing
-/// text in `CanvasNSView+Text.swift`.
+/// text in `CanvasNSView+Text.swift`; widgets (chart axes) in `CanvasNSView+Widgets.swift`.
 final class CanvasNSView: NSView {
     // MARK: Inputs from SwiftUI
 
@@ -120,6 +120,8 @@ final class CanvasNSView: NSView {
     var rotateDelta: Double = 0
     /// The image being cropped, if any.
     var cropSession: CropSession?
+    /// A lone widget being resized cell by cell, if any.
+    var widgetResize: WidgetResize?
 
     /// Strokes waiting on the recognizer, keyed by request.
     var pendingConversions: [UUID: Set<UUID>] = [:]
@@ -239,7 +241,20 @@ final class CanvasNSView: NSView {
             ImageRenderer.draw(item, in: ctx)
         }
 
-        // Math layer, above the images.
+        // Widget layer, above the images. The eraser never touches it.
+        for var item in drawing.widgets {
+            if let resize = widgetResize, resize.preview.id == item.id {
+                item = resize.preview
+            } else if isTransforming, selection.contains(item.id) {
+                // Mid move/resize: draw it where it is going.
+                item = item.scaled(by: hypot(preview.a, preview.b), around: .zero)
+                    .translated(by: CGVector(dx: preview.tx, dy: preview.ty))
+            }
+            guard item.bounds.intersects(visible) else { continue }
+            WidgetRenderer.draw(item, theme: theme, scale: viewport.scale, in: ctx)
+        }
+
+        // Math layer, above the widgets.
         for var item in visibleMath where !erasedIDs.contains(item.id) {
             if isTransforming, selection.contains(item.id) { item = previewItem(item, transform: preview) }
             guard item.bounds.intersects(visible) else { continue }
@@ -695,6 +710,7 @@ final class CanvasNSView: NSView {
         updated.math = []
         updated.images = []
         updated.texts = []
+        updated.widgets = []
         drawing = updated
         onChange?(updated, "Clear Canvas")
     }

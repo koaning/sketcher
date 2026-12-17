@@ -7,16 +7,21 @@ public struct DrawingFragment: Codable, Equatable, Sendable {
     public var math: [MathItem]
     public var images: [ImageItem]
     public var texts: [TextItem]
+    public var widgets: [WidgetItem]
 
-    public init(strokes: [Stroke] = [], math: [MathItem] = [], images: [ImageItem] = [], texts: [TextItem] = []) {
+    public init(
+        strokes: [Stroke] = [], math: [MathItem] = [], images: [ImageItem] = [], texts: [TextItem] = [],
+        widgets: [WidgetItem] = []
+    ) {
         self.strokes = strokes
         self.math = math
         self.images = images
         self.texts = texts
+        self.widgets = widgets
     }
 
     private enum CodingKeys: String, CodingKey {
-        case strokes, math, images, texts
+        case strokes, math, images, texts, widgets
     }
 
     public init(from decoder: Decoder) throws {
@@ -25,9 +30,12 @@ public struct DrawingFragment: Codable, Equatable, Sendable {
         math = try c.decodeIfPresent([MathItem].self, forKey: .math) ?? []
         images = try c.decodeIfPresent([ImageItem].self, forKey: .images) ?? []
         texts = try c.decodeIfPresent([TextItem].self, forKey: .texts) ?? []
+        widgets = try c.decodeIfPresent([LossyWidget].self, forKey: .widgets)?.compactMap(\.item) ?? []
     }
 
-    public var isEmpty: Bool { strokes.isEmpty && math.isEmpty && images.isEmpty && texts.isEmpty }
+    public var isEmpty: Bool {
+        strokes.isEmpty && math.isEmpty && images.isEmpty && texts.isEmpty && widgets.isEmpty
+    }
 
     public var bounds: CGRect {
         drawing.contentBounds
@@ -35,7 +43,7 @@ public struct DrawingFragment: Codable, Equatable, Sendable {
 
     /// The fragment as a board of its own (for rendering it).
     public var drawing: Drawing {
-        Drawing(strokes: strokes, math: math, images: images, texts: texts)
+        Drawing(strokes: strokes, math: math, images: images, texts: texts, widgets: widgets)
     }
 
     public static let pasteboardType = "com.koaning.sketcher.fragment"
@@ -95,11 +103,12 @@ extension TextItem {
     }
 }
 
-/// Editing operations on a drawing. Strokes, math items, text items and images share one ID space.
+/// Editing operations on a drawing. Strokes, math items, text items, images and widgets share one ID space.
 extension Drawing {
-    /// IDs of every stroke, math item, text item and image.
+    /// IDs of every stroke, math item, text item, image and widget.
     public var allIDs: Set<UUID> {
         Set(strokes.map(\.id)).union(math.map(\.id)).union(texts.map(\.id)).union(images.map(\.id))
+            .union(widgets.map(\.id))
     }
 
     /// Union of the bounds of the items with these IDs.
@@ -107,7 +116,8 @@ extension Drawing {
         let ink = strokes.filter { ids.contains($0.id) }.reduce(CGRect.null) { $0.union($1.bounds) }
         let withMath = math.filter { ids.contains($0.id) }.reduce(ink) { $0.union($1.bounds) }
         let withText = texts.filter { ids.contains($0.id) }.reduce(withMath) { $0.union($1.bounds) }
-        return images.filter { ids.contains($0.id) }.reduce(withText) { $0.union($1.bounds) }
+        let withImages = images.filter { ids.contains($0.id) }.reduce(withText) { $0.union($1.bounds) }
+        return widgets.filter { ids.contains($0.id) }.reduce(withImages) { $0.union($1.bounds) }
     }
 
     public func translating(_ ids: Set<UUID>, by d: CGVector) -> Drawing {
@@ -116,6 +126,7 @@ extension Drawing {
         copy.math = math.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         copy.texts = texts.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         copy.images = images.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
+        copy.widgets = widgets.map { ids.contains($0.id) ? $0.translated(by: d) : $0 }
         return copy
     }
 
@@ -126,6 +137,7 @@ extension Drawing {
         copy.math = math.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
         copy.texts = texts.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
         copy.images = images.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
+        copy.widgets = widgets.map { ids.contains($0.id) ? $0.scaled(by: f, around: anchor) : $0 }
         return copy
     }
 
@@ -149,6 +161,7 @@ extension Drawing {
         copy.math.removeAll { ids.contains($0.id) }
         copy.texts.removeAll { ids.contains($0.id) }
         copy.images.removeAll { ids.contains($0.id) }
+        copy.widgets.removeAll { ids.contains($0.id) }
         return copy
     }
 
@@ -157,7 +170,8 @@ extension Drawing {
             strokes: strokes.filter { ids.contains($0.id) },
             math: math.filter { ids.contains($0.id) },
             images: images.filter { ids.contains($0.id) },
-            texts: texts.filter { ids.contains($0.id) }
+            texts: texts.filter { ids.contains($0.id) },
+            widgets: widgets.filter { ids.contains($0.id) }
         )
     }
 
@@ -189,6 +203,12 @@ extension Drawing {
             m.id = UUID()
             ids.insert(m.id)
             copy.images.append(m)
+        }
+        for item in fragment.widgets {
+            var w = item.translated(by: offset)
+            w.id = UUID()
+            ids.insert(w.id)
+            copy.widgets.append(w)
         }
         return (copy, ids)
     }
@@ -234,6 +254,21 @@ extension Drawing {
         guard let index = math.firstIndex(where: { $0.id == mathID }) else { return self }
         copy.math[index].latex = latex
         copy.math[index].size = size
+        return copy
+    }
+
+    /// Adds a widget on top of the widget layer.
+    public func addingWidget(_ item: WidgetItem) -> Drawing {
+        var copy = self
+        copy.widgets.append(item)
+        return copy
+    }
+
+    /// Changes how many cells a widget spans (its top-left corner stays). Unknown IDs are ignored.
+    public func resizingWidget(_ id: UUID, columns: Int, rows: Int) -> Drawing {
+        var copy = self
+        guard let index = widgets.firstIndex(where: { $0.id == id }) else { return self }
+        copy.widgets[index] = widgets[index].resized(columns: columns, rows: rows)
         return copy
     }
 

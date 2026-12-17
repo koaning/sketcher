@@ -78,6 +78,22 @@ describe("math layer model", () => {
     expect(d.version).toBe(2);
   });
 
+  test("boards from the Mac app with pictures, text and widgets still open", () => {
+    // Layers the web port doesn't show yet (images, texts, widgets such as chart axes) are skipped.
+    const json = JSON.stringify({
+      version: 5,
+      background: "dots",
+      strokes: [{ id: "6F9619FF-8B86-D011-B42D-00C04FC964FF", tool: "pen", color: { r: 0, g: 0, b: 0, a: 1 }, swatch: 0, width: 2, points: [[0, 0], [5, 5]] }],
+      math: [],
+      images: [],
+      texts: [],
+      widgets: [{ id: "7F9619FF-8B86-D011-B42D-00C04FC964FF", kind: "chartAxes", origin: [24, 48], columns: 12, rows: 8, cellSize: 24 }],
+    });
+    const d = parseDrawing(json);
+    expect(d.strokes).toHaveLength(1);
+    expect(d.background).toBe("dots");
+  });
+
   test("math layer round trips", () => {
     const item = mathItem("\\frac{a}{b}", p(5, 6), { w: 20, h: 40 }, { fontSize: 30, swatch: 2, ink: [line(p(0, 0), p(10, 10))] });
     const drawing: Drawing = { ...emptyDrawing("plain"), math: [item] };

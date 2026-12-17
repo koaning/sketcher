@@ -19,6 +19,9 @@ import Testing
             hosting = NSHostingView(rootView: ContentView(document: document, fileURL: nil))
             window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless],
                               backing: .buffered, defer: false)
+            // Light, whatever the Mac is set to, so palette colors are predictable. Tests that want
+            // dark switch the window's appearance themselves.
+            window.appearance = NSAppearance(named: .aqua)
             window.contentView = hosting
             hosting.frame = CGRect(origin: .zero, size: size)
             hosting.layoutSubtreeIfNeeded()
