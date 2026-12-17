@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Sketcher - a calm whiteboard for the Mac{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <img src="{{ root }}static/icon.svg" alt="" class="hero-icon" width="72" height="72">
+  <h1>A calm whiteboard for your Mac.</h1>
+  <p class="lede">
+    A canvas with no edges and a small floating tool strip. Sketch a diagram, jot some notes,
+    paste a screenshot, and turn handwritten math into typeset LaTeX. That's about it, on purpose.
+  </p>
+  <div class="hero-actions">
+    <a href="{{ root }}docs/install/" class="button primary">Get started</a>
+    <a href="{{ root }}docs/" class="button">Read the docs</a>
+    <a href="{{ repo_url }}" class="button" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</section>
+
+<section class="hero-shot">
+  <img src="{{ root }}images/screenshot-light.png" alt="Sketcher in light mode: two boxes joined by a blue arrow, an ellipse below with a yellow highlighter stroke" class="only-light">
+  <img src="{{ root }}images/screenshot-dark.png" alt="Sketcher in dark mode: the same board with chalk-white ink on a dark canvas" class="only-dark">
+</section>
+
+<section class="features">
+  {% set features = [
+    ('Ink that feels like ink', 'Pen, marker and eraser with smoothed strokes. Hold ⇧ for straight lines, ⌥ to snap to the grid. Tablet pens work, eraser end included.', 'drawing'),
+    ('Handwriting → LaTeX', 'Lasso some handwritten math and press LaTeX. Claude reads it and typeset math takes its place; the ink is kept so you can revert.', 'latex'),
+    ('Text, in four fonts', 'Type or dictate anywhere on the board, in Sans, Serif, Rounded or Mono. Every font ships with macOS.', 'text'),
+    ('Pictures you can draw on', 'Paste or drop screenshots and images, then resize, rotate and crop them without ever losing pixels.', 'images'),
+    ('Light and dark, properly', 'Each mode has its own six colors. A stroke remembers its slot, so a board switches cleanly between them.', 'canvas'),
+    ('Plain files, also in notebooks', 'Boards are .sketcher JSON files. The same board runs as an anywidget in Jupyter and marimo.', 'python'),
+  ] %}
+  {% for title, text, slug in features %}
+    <a href="{{ root }}docs/{{ slug }}/" class="topic-card">
+      <h3>{{ title }}</h3>
+      <p>{{ text }}</p>
+    </a>
+  {% endfor %}
+</section>
+
+<section class="landing-run">
+  <h2>Run it</h2>
+  <p>You need macOS 26 and Xcode 26 (Swift 6.2). Clone the repo, then:</p>
+  <pre><code>make deploy    # build, install to /Applications and launch</code></pre>
+  <p class="hint">See <a href="{{ root }}docs/install/">Install &amp; run</a> for the details, or <a href="{{ root }}docs/latex/">LaTeX conversion</a> for the Claude Code setup.</p>
+</section>
+{% endblock %}

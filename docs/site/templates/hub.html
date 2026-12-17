@@ -1,0 +1,32 @@
+{% extends "docs_base.html" %}
+
+{% set page_title = 'Docs' %}
+
+{% block docs_body %}
+<h1 class="page-title">Docs</h1>
+
+<p class="lede">Everything about drawing, selecting, typing and converting handwriting to LaTeX in Sketcher, plus the notebook widget and the file format.</p>
+
+<p class="hint">
+  Every page has a Markdown twin: append <code>.md</code> to a docs URL (e.g.
+  <a href="{{ root }}docs/shortcuts.md"><code>docs/shortcuts.md</code></a>) to get the raw source, or start from
+  <a href="{{ root }}llms.txt"><code>llms.txt</code></a>. The same files live in the
+  <a href="{{ repo_url }}/tree/main/docs/pages" target="_blank" rel="noopener">GitHub repo</a> under <code>docs/pages/</code>.
+</p>
+
+<div class="hub-sections">
+  {% for s in sections %}
+    <section>
+      <h2 class="nav-section">{{ s.title }}</h2>
+      <div class="card-grid">
+        {% for t in s.topics %}
+          <a href="{{ root }}docs/{{ t.slug }}/" class="topic-card">
+            <h3>{{ t.title }}</h3>
+            <p>{{ t.blurb }}</p>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{
+  "scripts": {
+    "docs": {
+      "type": "service",
+      "command": "make serve-site SITE_PORT=$PASEO_PORT"
+    },
+    "test": {
+      "command": "make test"
+    },
+    "test-web": {
+      "command": "cd web && npm test"
+    }
+  }
+}

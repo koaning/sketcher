@@ -1,0 +1,20 @@
+{% extends "docs_base.html" %}
+
+{% set page_title = topic.title %}
+{% block description %}{{ topic.blurb }}{% endblock %}
+
+{% block docs_body %}
+<article class="prose">
+  <h1>{{ topic.title }}</h1>
+  {{ body_html | safe }}
+</article>
+
+<nav class="pager" aria-label="Previous and next page">
+  {% if prev %}
+    <a href="{{ root }}docs/{{ prev.slug }}/" class="pager-link prev"><span>Previous</span>{{ prev.title }}</a>
+  {% else %}<span></span>{% endif %}
+  {% if next %}
+    <a href="{{ root }}docs/{{ next.slug }}/" class="pager-link next"><span>Next</span>{{ next.title }}</a>
+  {% endif %}
+</nav>
+{% endblock %}

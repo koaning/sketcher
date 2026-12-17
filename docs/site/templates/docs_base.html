@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} - Sketcher{% endblock %}
+
+{% block content %}
+<div class="docs-layout">
+  <nav class="docs-nav" aria-label="Docs">
+    <div class="docs-nav-mobile">
+      <label for="docs-mobile-nav">Browse docs</label>
+      <select id="docs-mobile-nav" data-nav-select>
+        <option value="{{ root }}docs/" {% if active_slug is none %}selected{% endif %}>Overview</option>
+        {% for s in sections %}
+          <optgroup label="{{ s.title }}">
+            {% for t in s.topics %}
+              <option value="{{ root }}docs/{{ t.slug }}/" {% if active_slug == t.slug %}selected{% endif %}>{{ t.title }}</option>
+            {% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="docs-nav-desktop">
+      <a href="{{ root }}docs/" class="nav-link overview {% if active_slug is none %}current{% endif %}">Overview</a>
+      {% for s in sections %}
+        <p class="nav-section">{{ s.title }}</p>
+        {% for t in s.topics %}
+          <a href="{{ root }}docs/{{ t.slug }}/" class="nav-link {% if active_slug == t.slug %}current{% endif %}">{{ t.title }}</a>
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </nav>
+
+  <div class="docs-main">
+    {% block docs_body %}{% endblock %}
+
+    <div class="md-twin">
+      <span>Prefer raw Markdown?</span>
+      <a href="{{ markdown_url }}">View this page as .md</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

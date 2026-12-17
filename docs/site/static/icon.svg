@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <defs>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <pattern id="dots" x="116" y="116" width="88" height="88" patternUnits="userSpaceOnUse">
+      <circle cx="44" cy="44" r="7" fill="#000" fill-opacity=".14"/>
+    </pattern>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="#fbfaf8"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#dots)"/>
+    <path d="M250 694H780" stroke="#ffc43d" stroke-opacity=".55" stroke-width="110" stroke-linecap="round"/>
+    <path d="M230 464C280 204 430 204 470 424C520 664 720 644 790 384" fill="none" stroke="#007af2" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
