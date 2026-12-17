@@ -4,12 +4,12 @@ A simple whiteboard for the Mac, inspired by the feel of Linea Sketch on iPad. I
 
 **Docs: https://koaning.github.io/sketcher/** (drawing, selection, text, LaTeX conversion, images, shortcuts, the notebook widget and the file format).
 
-![Sketcher in light mode](docs/images/screenshot-light.png)
+![Sketcher in light mode](docs/images/hero-light.png)
 
 <details>
 <summary>Dark mode</summary>
 
-![Sketcher in dark mode](docs/images/screenshot-dark.png)
+![Sketcher in dark mode](docs/images/hero-dark.png)
 
 </details>
 

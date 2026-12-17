@@ -31,10 +31,9 @@ The pictures in these docs are rendered by the tests, through the real canvas, i
 
 ```sh
 SKETCHER_DOCS_SHOTS=$PWD/docs/images swift test --filter DocsScreenshotTests   # docs/images/<scene>-{light,dark}.png
-SKETCHER_SNAPSHOT=$PWD/.context/screenshot.png swift test                       # the home page diagram, plus test snapshots
 ```
 
-The home page diagram is `screenshot.png` / `screenshot-dark.png` from the second command; copy them to `docs/images/screenshot-light.png` and `docs/images/screenshot-dark.png`.
+Each scene (`hero`, `selection`, `latex`, `text`, `images`, `crop`) is a test in `Tests/SketcherTests/DocsScreenshotTests.swift` that builds a board through the real canvas and writes a light and a dark PNG. The suite is skipped unless `SKETCHER_DOCS_SHOTS` is set.
 
 ## The docs site
 
