@@ -215,65 +215,22 @@ extension SelectionTests {
             h.canvas.cancelCrop()
         }
 
-        /// The home page picture: one board that shows most of what Sketcher does.
+        /// The home page picture: `docs/boards/hero.sketcher`, an ordinary board you can open and edit in
+        /// Sketcher. The shot frames everything on it, to the right of the tool strip, without zooming in.
         @Test func hero() throws {
             reset()
-            let h = Harness(size: CGSize(width: 1400, height: 800))
-            let tools = ToolState.shared
-            var drawing = h.document.drawing
-            func text(_ t: String, _ x: Double, _ y: Double, _ size: Double, _ style: TextStyle, swatch: Int = 0) {
-                drawing.texts.append(TextItem(
-                    text: t, origin: CGPoint(x: x, y: y), fontSize: size,
-                    size: TextRenderer.layoutSize(text: t, fontSize: size, style: style),
-                    color: Theme.lightPalette[swatch], swatch: swatch, style: style))
-            }
-            text("Launch plan", 170, 62, 46, .rounded)
-            text("draft", 214, 226, 26, .sans)
-            text("review", 470, 226, 26, .sans)
-            text("ship", 755, 226, 26, .sans)
-            text("\u{201C}Simple is a feature.\u{201D}", 960, 88, 26, .serif, swatch: 1)
-            text("make deploy", 975, 228, 22, .mono, swatch: 2)
-            text("golden hour", 560, 392, 26, .rounded, swatch: 3)
-            let latex = #"\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}"#
-            let (fontSize, frame) = MathRenderer.fit(latex: latex, to: CGRect(x: 960, y: 560, width: 330, height: 110))
-            drawing.math = [MathItem(latex: latex, origin: frame.origin, fontSize: fontSize, size: frame.size,
-                                     color: Theme.lightPalette[2], swatch: 2)]
-            h.document.drawing = drawing
+            let size = CGSize(width: 1400, height: 800), strip: CGFloat = 110
+            let h = Harness(size: size)
+            let url = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("docs/boards/hero.sketcher")
+            h.document.drawing = try Drawing.decode(Data(contentsOf: url))
             h.settle()
-
-            let photo = ImageItem(center: CGPoint(x: 340, y: 545), size: CGSize(width: 330, height: 220),
-                                  rotation: -0.05, data: Self.photo())
-            h.canvas.insertImages([photo], actionName: "Paste")
-            tools.tool = .pen; h.settle()
-
-            // Marker under the title, boxes and arrows for the flow.
-            tools.tool = .marker; tools.selectSwatch(5); h.settle()
-            h.stroke(CanvasInteractionTests.line(CGPoint(x: 165, y: 132), CGPoint(x: 445, y: 132), wobble: 1.5))
-            tools.tool = .pen; tools.selectSwatch(0); h.settle()
-            for x in [170.0, 430, 700] {
-                h.stroke(CanvasInteractionTests.box(CGRect(x: x, y: 195, width: 180, height: 100)))
-            }
-            tools.selectSwatch(2); h.settle()
-            for x in [360.0, 620] {
-                h.stroke(CanvasInteractionTests.line(CGPoint(x: x, y: 245), CGPoint(x: x + 60, y: 245)), flags: .shift)
-                h.stroke(CanvasInteractionTests.line(CGPoint(x: x + 46, y: 234), CGPoint(x: x + 62, y: 245), n: 6, wobble: 0))
-                h.stroke(CanvasInteractionTests.line(CGPoint(x: x + 46, y: 256), CGPoint(x: x + 62, y: 245), n: 6, wobble: 0))
-            }
-            tools.selectSwatch(4); h.settle()  // a green tick on "ship"
-            h.stroke(Self.wobbly([CGPoint(x: 815, y: 268), CGPoint(x: 823, y: 276), CGPoint(x: 830, y: 283)]
-                + CanvasInteractionTests.line(CGPoint(x: 832, y: 281), CGPoint(x: 856, y: 248), n: 12, wobble: 0)))
-
-            // Circle the sun in the photo and point at it.
-            tools.selectSwatch(3); h.settle()
-            h.stroke(Self.wobbly(Self.arc(CGPoint(x: 413, y: 518), 34, from: 0.2, to: 2 * .pi + 0.4, n: 30)))
-            h.stroke(Self.wobbly(CanvasInteractionTests.line(CGPoint(x: 445, y: 495), CGPoint(x: 552, y: 420), wobble: 0)))
-
-            // Handwritten math, lassoed, with the LaTeX button showing.
-            tools.selectSwatch(0); h.settle()
-            for stroke in Self.handwriting(at: CGPoint(x: 990, y: 380)) { h.stroke(Self.wobbly(stroke)) }
-            tools.tool = .select; h.settle()
-            h.stroke(SelectionTests.lasso(around: CGRect(x: 990, y: 380, width: 195, height: 85)))
-            #expect(h.canvas.selection.count == Self.handwriting(at: .zero).count)
+            var viewport = Viewport.fitting(h.document.drawing.contentBounds,
+                                            in: CGSize(width: size.width - strip, height: size.height), padding: 50)
+            viewport.offset.x += strip
+            h.canvas.viewport = viewport
+            h.settle()
             try shoot(h, "hero")
         }
     }

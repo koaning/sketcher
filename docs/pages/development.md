@@ -33,7 +33,10 @@ The pictures in these docs are rendered by the tests, through the real canvas, i
 SKETCHER_DOCS_SHOTS=$PWD/docs/images swift test --filter DocsScreenshotTests   # docs/images/<scene>-{light,dark}.png
 ```
 
-Each scene (`hero`, `selection`, `latex`, `text`, `images`, `crop`) is a test in `Tests/SketcherTests/DocsScreenshotTests.swift` that builds a board through the real canvas and writes a light and a dark PNG. The suite is skipped unless `SKETCHER_DOCS_SHOTS` is set.
+Each scene is a test in `Tests/SketcherTests/DocsScreenshotTests.swift` that writes a light and a dark PNG. The suite is skipped unless `SKETCHER_DOCS_SHOTS` is set.
+
+- **The home page picture** is an ordinary board: [`docs/boards/hero.sketcher`](https://github.com/koaning/sketcher/blob/main/docs/boards/hero.sketcher). Open it in Sketcher, edit and save, then run the command above. The shot frames everything on the board to the right of the tool strip (it zooms out if needed, never in), so you don't have to keep things inside a fixed area.
+- The other scenes (`selection`, `latex`, `text`, `images`, `crop`) are drawn by code in the test, so they stay in sync with the app's UI.
 
 ## The docs site
 
