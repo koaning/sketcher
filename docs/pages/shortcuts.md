@@ -14,7 +14,7 @@ Sketcher is happiest with one hand on the keyboard and one on the trackpad or pe
 | Text | `T` |
 | Eraser | `E` (or flip a tablet pen to its eraser end) |
 | Select (lasso) | `S` |
-| Colors | `1`–`6` |
+| Colors | `1`–`4` |
 | Thinner / thicker (or smaller / larger text) | `[` / `]` |
 
 ## While drawing

@@ -1,5 +1,5 @@
 import type { Background } from "../core/model";
-import { type Theme, css } from "../core/theme";
+import { SWATCH_COUNT, type Theme, css } from "../core/theme";
 import type { Tool } from "../canvas/tools";
 import { h, iconButton } from "./dom";
 import { icons } from "./icons";
@@ -52,7 +52,7 @@ export class Palette {
       b.append(h("span", { style: `width:${d}px;height:${d}px` }));
       return b;
     });
-    this.swatchButtons = Array.from({ length: 6 }, (_, i) => {
+    this.swatchButtons = Array.from({ length: SWATCH_COUNT }, (_, i) => {
       const b = iconButton("", `Color ${i + 1}`, () => actions.setSwatch(i), "sk-swatch");
       b.append(h("span"));
       return b;

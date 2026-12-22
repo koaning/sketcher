@@ -584,7 +584,7 @@ final class CanvasNSView: NSView {
         case "s": tools.tool = .select
         case "[": tools.adjustWidth(by: -1)
         case "]": tools.adjustWidth(by: 1)
-        case "1", "2", "3", "4", "5", "6":
+        case "1", "2", "3", "4":
             tools.selectSwatch(Int(chars)! - 1)
         case "\u{7f}", String(Character(UnicodeScalar(NSDeleteFunctionKey)!)):
             if selection.isEmpty { super.keyDown(with: event) } else { deleteSelection() }

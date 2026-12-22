@@ -5,7 +5,7 @@ blurb: Drop in a pair of axes with a light grid, then sketch your chart over it.
 
 Sometimes you want to sketch a chart: a curve, a few bars, a parabola through the origin. Drawing the axes and a neat grid by hand first is a chore, so Sketcher can stamp them onto the board for you.
 
-![Two charts on the board: a blue S-curve over axes that meet in the bottom-left corner, and a green parabola and blue sine wave over four-quadrant axes](../images/charts-light.png)
+![Two charts on the board: a blue S-curve over axes that meet in the bottom-left corner, and a red parabola and blue sine wave over four-quadrant axes](../images/charts-light.png)
 
 ## Insert a chart
 

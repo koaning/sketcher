@@ -1,6 +1,10 @@
 import { MARKER_ALPHA, type MathItem, type RGBA, type Stroke, rgba } from "./model";
 
-/** Ink on paper: black, gray, blue, red, green, yellow. */
+/**
+ * Ink on paper: black, gray, blue, red, green, yellow.
+ * Only the first `SWATCH_COUNT` are offered for new ink; green and yellow remain so older
+ * drawings that used them still follow the theme.
+ */
 export const LIGHT_PALETTE: readonly RGBA[] = [
   rgba(0.11, 0.11, 0.12),
   rgba(0.54, 0.54, 0.56),
@@ -9,6 +13,9 @@ export const LIGHT_PALETTE: readonly RGBA[] = [
   rgba(0.13, 0.56, 0.32),
   rgba(0.98, 0.74, 0.1),
 ];
+
+/** Palette slots offered in the tool strip and on keys 1–4. */
+export const SWATCH_COUNT = 4;
 
 /** Chalk on slate, slot for slot: white, gray, sky, coral, mint, yellow. */
 export const DARK_PALETTE: readonly RGBA[] = [

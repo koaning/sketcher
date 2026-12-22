@@ -42192,7 +42192,7 @@ var Fa = 28, Ia = class {
 		this.toolButtons = Ra.map(({ tool: t, title: n }) => Y(Q[t], n, () => e.setTool(t))), this.widthButtons = za.map((t, n) => {
 			let r = Y("", `${t} ([ / ])`, () => e.setWidth(n), "sk-width"), i = 3 + n * 2.5;
 			return r.append(J("span", { style: `width:${i}px;height:${i}px` })), r;
-		}), this.swatchButtons = Array.from({ length: 6 }, (t, n) => {
+		}), this.swatchButtons = Array.from({ length: 4 }, (t, n) => {
 			let r = Y("", `Color ${n + 1}`, () => e.setSwatch(n), "sk-swatch");
 			return r.append(J("span")), r;
 		}), this.backgroundButton = Y("", "Background", () => e.cycleBackground(), "sk-small"), this.themeButton = Y("", "", () => e.toggleTheme(), "sk-small"), this.undoButton = Y(Q.undo, "Undo", () => e.undo(), "sk-small"), this.redoButton = Y(Q.redo, "Redo", () => e.redo(), "sk-small");
@@ -43154,7 +43154,7 @@ var go = [
 			return;
 		}
 		if (e.shiftKey && e.code === "Digit0") return this.zoomToActualSize();
-		let r = /^Digit([1-6])$/.exec(e.code);
+		let r = /^Digit([1-4])$/.exec(e.code);
 		if (r) return this.selectSwatch(Number(r[1]) - 1);
 		switch (n) {
 			case "p":
