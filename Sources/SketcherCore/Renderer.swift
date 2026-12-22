@@ -101,7 +101,13 @@ public enum Renderer {
     ) -> CGImage? {
         let content = drawing.contentBounds
         guard !content.isNull else { return nil }
-        let rect = content.insetBy(dx: -padding, dy: -padding).integral
+        return image(for: drawing, in: content.insetBy(dx: -padding, dy: -padding), theme: theme, scale: scale)
+    }
+
+    /// Renders the part of the board inside `rect` (canvas coordinates) onto a paper-colored bitmap.
+    public static func image(for drawing: Drawing, in rect: CGRect, theme: Theme = .light, scale: CGFloat = 2) -> CGImage? {
+        guard !rect.isNull, !rect.isInfinite else { return nil }
+        let rect = rect.integral
         let width = Int(rect.width * scale), height = Int(rect.height * scale)
         guard width > 0, height > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -124,7 +130,14 @@ public enum Renderer {
     public static func pngData(
         for drawing: Drawing, theme: Theme = .light, scale: CGFloat = 2, padding: CGFloat = 32
     ) -> Data? {
-        guard let image = image(for: drawing, theme: theme, scale: scale, padding: padding) else { return nil }
+        image(for: drawing, theme: theme, scale: scale, padding: padding).flatMap(png)
+    }
+
+    public static func pngData(for drawing: Drawing, in rect: CGRect, theme: Theme = .light, scale: CGFloat = 2) -> Data? {
+        image(for: drawing, in: rect, theme: theme, scale: scale).flatMap(png)
+    }
+
+    public static func png(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
             return nil

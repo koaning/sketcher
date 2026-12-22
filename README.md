@@ -2,7 +2,7 @@
 
 A simple whiteboard for the Mac, inspired by the feel of Linea Sketch on iPad. It has a canvas with no edges and a small floating tool strip. That's about it, on purpose.
 
-**Docs: https://koaning.github.io/sketcher/** (drawing, selection, text, LaTeX conversion, images, shortcuts, the notebook widget and the file format).
+**Docs: https://koaning.github.io/sketcher/** (drawing, selection, text, LaTeX conversion, images, coding agents, shortcuts, the notebook widget and the file format).
 
 ![Sketcher in light mode](docs/images/hero-light.png)
 
@@ -35,6 +35,7 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | Pictures | ⌘V or drop to add; drag to resize and rotate; double-click to crop (never destructive). |
 | Chart axes | Insert ▸ Chart Axes (⇧⌘A) drops axes and a light grid under the ink to sketch a chart on. See [Charts](https://koaning.github.io/sketcher/docs/charts/). |
 | Files | `.sketcher` boards are JSON, with autosave, versions and Recents. See [File format](https://koaning.github.io/sketcher/docs/file-format/). |
+| Agents | Claude Code can see the board you're looking at and what you've selected, via a small `state.json`, a `sketcher-render` tool and a skill. See [Coding agents](https://koaning.github.io/sketcher/docs/agents/). |
 | Notebooks | `web/` is a TypeScript port that runs as an [anywidget](https://anywidget.dev) in Jupyter and marimo via the `python/` package. See [Python & anywidget](https://koaning.github.io/sketcher/docs/python/). |
 
 The full shortcut list is on [Keyboard shortcuts](https://koaning.github.io/sketcher/docs/shortcuts/), and the repo layout and test setup on [Development](https://koaning.github.io/sketcher/docs/development/). The docs' source is Markdown in [`docs/pages/`](docs/pages/).
