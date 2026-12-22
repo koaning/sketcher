@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drawing notebook: how it's put together</title>
+<style>
+  body { font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; max-width: 860px; margin: 40px auto; padding: 0 20px; color: #222; }
+  h1 { font-size: 24px; } h2 { font-size: 18px; margin-top: 2em; border-bottom: 1px solid #eee; padding-bottom: 4px; }
+  code, pre { font: 13px ui-monospace, "SF Mono", Menlo, monospace; }
+  code { background: #f4f4f4; padding: 1px 4px; border-radius: 4px; }
+  pre { background: #f7f7f7; padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.4; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  th { font-weight: 600; }
+  .note { background: #fff8e6; border-left: 3px solid #e3a33b; padding: 8px 12px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<h1>Drawing notebook: how it's put together</h1>
+<p>A marimo notebook you draw. The board is Sketcher's web component, hosted as a view inside
+<a href="https://github.com/marimo-team/moku">moku</a>. Claude turns sketches into cells (Ask), wires cards together
+(Connect) and fixes a broken notebook in place (Debug).</p>
+
+<h2>The pieces</h2>
+<pre>
+ Browser (moku launcher, port 5178)
+ ┌───────────────────────────────────────────────────────────────┐
+ │  Drawing view  (moku/plugin, copied into .moku by link.ts)    │
+ │   ├─ Sketcher board  (web/src, the canvas, cards, wires)      │
+ │   └─ controller.ts  cards ⇄ cells, Ask, Connect, Debug, wires │
+ └──────────────┬───────────────────────────────┬────────────────┘
+                │ moku host protocol            │ POST /__sketcher/ask   (Ask, Connect)
+                ▼                               │ POST /__sketcher/debug (Debug, streamed)
+ marimo server (moku's fork)                    ▼
+ marimo edit notebooks --no-token          Vite dev server (moku/vite/*.ts)
+   --sandbox=uv   (random port)              ├─ askBridge:   claude -p, NO tools, JSON answer
+   one uv env per notebook                   └─ debugBridge: claude -p + marimo-pair,
+        ▲                                                    Bash only for execute-code.sh
+        └──────── HTTP /api/sessions, kernel execute ◀───────┘
+</pre>
+
+<table>
+<tr><th>Path</th><th>What it is</th></tr>
+<tr><td><code>web/</code></td><td>The board. Knows nothing of notebooks: it has <em>embeds</em> (cards whose content the host mounts), <em>links</em> (wires between cards) and hooks (<code>ask</code>, <code>connect</code>, <code>disconnect</code>, <code>setWires</code>).</td></tr>
+<tr><td><code>moku/plugin/</code></td><td>The host. <code>controller.ts</code> runs one board per notebook; <code>reconcile.ts</code> keeps cards and helper cells in step with notebook cells; <code>ask.ts</code> builds what Claude is told; <code>wires.ts</code> turns marimo's dependency analysis into wires; <code>debug.ts</code> runs the Debug agent; <code>board.ts</code> stores the board in the notebook.</td></tr>
+<tr><td><code>moku/ask.json</code></td><td>System prompts and JSON schemas: the top level for Ask, <code>connect</code> for Connect.</td></tr>
+<tr><td><code>moku/debug.md</code></td><td>The Debug agent's instructions (port, session, notebook filled in per run).</td></tr>
+<tr><td><code>moku/vite/</code></td><td>Dev-server routes that run <code>claude</code>. Same-origin JSON only.</td></tr>
+<tr><td><code>moku/scripts/link.ts</code></td><td>Copies <code>plugin/</code> and <code>tests/</code> into <code>.moku/apps/@moku-launcher</code> and registers the view. <code>pull</code> copies moku-formatted files back.</td></tr>
+<tr><td><code>moku/notebooks/drawing.py</code></td><td>The notebook. moku's marimo server is pointed here (<code>moku/vite/notebooks.ts</code>), so this file, in git, is the one moku opens and saves.</td></tr>
+<tr><td><code>.moku/</code></td><td>moku checkout (gitignored). Its own <code>notebooks/</code> folder isn't used.</td></tr>
+</table>
+
+<h2>Where state lives</h2>
+<ul>
+  <li><b>Cells</b>: ordinary marimo cells in the notebook file. A card names its cell by <em>cell name</em>.</li>
+  <li><b>The board</b> (ink, card layout, links): a disabled, hidden cell <code>sketcher_board</code> holding compressed JSON.</li>
+  <li><b>Helper cells</b> a connection needs: ordinary cells without a card, listed in the link's data, so undo and disconnect remove them.</li>
+  <li><b>Packages</b>: the notebook's <code>/// script</code> header. Each notebook runs in its own uv sandbox, so a cell can only import what's declared there.</li>
+</ul>
+
+<h2>The three Claude actions</h2>
+<table>
+<tr><th></th><th>How you start it</th><th>What runs</th><th>Can change</th></tr>
+<tr><td>Ask</td><td>Lasso, ⌘K</td><td><code>claude -p</code>, no tools, structured answer</td><td>One cell (plus cells an arrow points into)</td></tr>
+<tr><td>Connect</td><td>Tool <code>C</code>, drag card → card</td><td><code>claude -p</code>, no tools, structured answer</td><td>Sink cell, maybe source, helper cells</td></tr>
+<tr><td>Debug</td><td>Status bar <b>Debug</b>, card “Fix with Claude”, or automatically when cells fail (Auto-fix)</td><td><code>claude -p</code> with marimo-pair; Bash allowed only for <code>execute-code.sh --port P --session S</code>, Read for docs</td><td>Anything in that running notebook via <code>marimo._code_mode</code>, including installing packages</td></tr>
+</table>
+<p>Every run is logged in <code>.moku/ask-logs/</code> (what Claude was told, what it answered).</p>
+
+<h2>Running and testing</h2>
+<pre>
+scripts/moku.sh          # fetch + set up moku once, link the view, start, open the browser
+scripts/moku.sh test     # moku's tests + lint/format/types with the view installed
+cd web &amp;&amp; npm test       # board tests (Node + headless Chromium)
+cd web &amp;&amp; npm run build  # rebuild python/src/sketcher/static/widget.js
+</pre>
+<p>Needs Bun, uv, Node, Git, Claude Code (logged in), and for Debug the
+<a href="https://github.com/marimo-team/marimo-pair">marimo-pair</a> skill in <code>~/.claude/skills</code>
+(or <code>SKETCHER_MARIMO_PAIR</code>).</p>
+
+<h2>Gotchas</h2>
+<ul>
+  <li><b>Drawing changes <code>moku/notebooks/drawing.py</code> in git.</b> It's the only copy: every Ask, Connect and Debug edits it. <code>git checkout moku/notebooks/drawing.py</code> starts over.</li>
+  <li><b>Missing package</b> (“No module named …”): the cell imports something the notebook header doesn't declare. Debug installs it with <code>ctx.packages.add</code>.</li>
+  <li><b>Editing <code>moku/vite/*</code> restarts moku's servers</b>: the marimo server comes back on a new port with no sessions. Reload the notebook in the browser before Debug can find it.</li>
+  <li><b>Debug says “couldn't find a running marimo session”</b>: the notebook isn't open in the browser (sessions exist only while a client has it open), or the server was restarted. Check with <code>bash ~/.claude/skills/marimo-pair/scripts/discover-servers.sh</code> and <code>curl 127.0.0.1:&lt;port&gt;/api/sessions</code>.</li>
+  <li><b>Plugin edits don't show up</b>: <code>scripts/moku.sh</code> watches and copies; if you run moku another way, run <code>bun moku/scripts/link.ts link .moku</code>.</li>
+  <li><b>Formatting failures in <code>scripts/moku.sh test</code></b>: run <code>npx vp fmt</code> in <code>.moku</code>, then <code>bun moku/scripts/link.ts pull .moku</code>.</li>
+  <li class="note">One moku core test (<code>invalid problems cannot retire a command's request key</code>) fails on the pinned moku commit with or without this view.</li>
+</ul>
+
+</body>
+</html>

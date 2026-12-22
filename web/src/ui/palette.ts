@@ -29,6 +29,7 @@ const TOOLS: { tool: Tool; title: string }[] = [
   { tool: "marker", title: "Marker (M)" },
   { tool: "eraser", title: "Eraser (E)" },
   { tool: "select", title: "Select (S)" },
+  { tool: "connect", title: "Connect cards (C): drag from one card to another" },
 ];
 const WIDTH_NAMES = ["Thin", "Medium", "Thick"];
 const BACKGROUND_NAMES: Record<Background, string> = { plain: "Plain", dots: "Dots", grid: "Grid" };
@@ -44,8 +45,13 @@ export class Palette {
   private readonly undoButton: HTMLButtonElement;
   private readonly redoButton: HTMLButtonElement;
 
-  constructor(actions: PaletteActions) {
-    this.toolButtons = TOOLS.map(({ tool, title }) => iconButton(icons[tool], title, () => actions.setTool(tool)));
+  /** `connect` adds the Connect tool, for hosts that can connect cards. */
+  constructor(actions: PaletteActions, { connect = false } = {}) {
+    this.toolButtons = TOOLS.map(({ tool, title }) => {
+      const b = iconButton(icons[tool], title, () => actions.setTool(tool));
+      if (tool === "connect" && !connect) b.hidden = true;
+      return b;
+    });
     this.widthButtons = WIDTH_NAMES.map((name, i) => {
       const b = iconButton("", `${name} ([ / ])`, () => actions.setWidth(i), "sk-width");
       const d = 3 + i * 2.5;

@@ -68,8 +68,8 @@ export function cleanLatex(input: string): string {
   return s;
 }
 
-/** Pulls the LaTeX out of `claude -p --output-format stream-json` output. */
-export function parseOutput(stdout: string): string {
+/** The final `result` event of `claude -p --output-format stream-json` output. Throws if it failed. */
+export function findResult(stdout: string): Record<string, unknown> {
   let result: Record<string, unknown> | null = null;
   for (const line of stdout.split(/\r?\n/).reverse()) {
     try {
@@ -86,6 +86,33 @@ export function parseOutput(stdout: string): string {
   if (result.is_error === true) {
     throw new RecognizerError("failed", String(result.result ?? result.subtype ?? ""));
   }
+  return result;
+}
+
+/**
+ * The answer to a `--json-schema` request: the structured output, or else the text result parsed
+ * as JSON. Null if neither is an object.
+ */
+export function parseStructured(stdout: string): Record<string, unknown> | null {
+  const result = findResult(stdout);
+  const structured = result.structured_output;
+  if (structured && typeof structured === "object" && !Array.isArray(structured)) return structured as Record<string, unknown>;
+  if (typeof result.result !== "string") return null;
+  let text = result.result.trim();
+  // Models sometimes fence the JSON anyway.
+  const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(text);
+  if (fenced) text = fenced[1];
+  try {
+    const obj = JSON.parse(text);
+    return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Pulls the LaTeX out of `claude -p --output-format stream-json` output. */
+export function parseOutput(stdout: string): string {
+  const result = findResult(stdout);
   let latex: string | null = null;
   const structured = result.structured_output as { latex?: unknown } | undefined;
   if (structured && typeof structured.latex === "string") latex = structured.latex;

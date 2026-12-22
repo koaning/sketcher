@@ -2,6 +2,7 @@ import { h, iconButton, shortcut } from "./dom";
 import { icons } from "./icons";
 
 export interface SelectionBarState {
+  canAsk: boolean;
   canConvert: boolean;
   canEdit: boolean;
   canRevert: boolean;
@@ -9,6 +10,7 @@ export interface SelectionBarState {
 }
 
 export interface SelectionBarActions {
+  ask(): void;
   convert(): void;
   edit(): void;
   revert(): void;
@@ -24,7 +26,10 @@ export class SelectionBar {
   constructor(actions: SelectionBarActions) {
     const convert = iconButton(icons.latex, `Convert to LaTeX (${shortcut("L")})`, () => actions.convert());
     convert.append(h("span", {}, ["LaTeX"]));
+    const ask = iconButton(icons.sparkles, `Ask Claude (${shortcut("K")})`, () => actions.ask());
+    ask.append(h("span", {}, ["Ask"]));
     this.buttons = {
+      canAsk: ask,
       canConvert: convert,
       canEdit: iconButton(icons.pen, "Edit LaTeX (Return)", () => actions.edit()),
       canRevert: iconButton(icons.revert, "Revert to Ink", () => actions.revert()),
@@ -36,7 +41,7 @@ export class SelectionBar {
   }
 
   update(state: SelectionBarState): void {
-    for (const key of ["canConvert", "canEdit", "canRevert", "canCopyLatex"] as const) {
+    for (const key of ["canAsk", "canConvert", "canEdit", "canRevert", "canCopyLatex"] as const) {
       this.buttons[key].hidden = !state[key];
     }
   }

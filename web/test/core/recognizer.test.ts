@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { type ClaudeReply, RecognizerError, cleanLatex, explain, parseOutput, recognizeLatex } from "../../src/math/recognizer";
+import {
+  type ClaudeReply, RecognizerError, cleanLatex, explain, parseOutput, parseStructured, recognizeLatex,
+} from "../../src/math/recognizer";
 
 const result = (fields: Record<string, unknown>) => JSON.stringify({ type: "result", is_error: false, ...fields });
 
@@ -63,5 +65,22 @@ describe("recognizeLatex", () => {
 
   test("host errors become readable", async () => {
     await expect(recognizeLatex("png", async () => ({ error: "not_found" }), () => true)).rejects.toMatchObject({ kind: "notFound" });
+  });
+});
+
+describe("structured answers", () => {
+  const result = (fields: Record<string, unknown>) =>
+    `{"type":"system"}\n${JSON.stringify({ type: "result", is_error: false, ...fields })}\n`;
+
+  test("prefers structured output, then JSON in the text result", () => {
+    expect(parseStructured(result({ structured_output: { code: "x = 1" }, result: "{}" }))).toEqual({ code: "x = 1" });
+    expect(parseStructured(result({ result: '{"code":"y"}' }))).toEqual({ code: "y" });
+    expect(parseStructured(result({ result: '```json\n{"code":"z"}\n```' }))).toEqual({ code: "z" });
+    expect(parseStructured(result({ result: "just words" }))).toBeNull();
+  });
+
+  test("errors surface as recognizer errors", () => {
+    expect(() => parseStructured(result({ is_error: true, result: "boom" }))).toThrow("boom");
+    expect(() => parseStructured("not json")).toThrow(RecognizerError);
   });
 });
