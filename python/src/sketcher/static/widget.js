@@ -42582,7 +42582,7 @@ var co = "Describe it, or press ↩ to let Claude read the sketch", lo = class {
 		}), this.widthButtons = ho.map((t, n) => {
 			let r = q("", `${t} ([ / ])`, () => e.setWidth(n), "sk-width"), i = 3 + n * 2.5;
 			return r.append(K("span", { style: `width:${i}px;height:${i}px` })), r;
-		}), this.swatchButtons = Array.from({ length: 6 }, (t, n) => {
+		}), this.swatchButtons = Array.from({ length: 4 }, (t, n) => {
 			let r = q("", `Color ${n + 1}`, () => e.setSwatch(n), "sk-swatch");
 			return r.append(K("span")), r;
 		}), this.backgroundButton = q("", "Background", () => e.cycleBackground(), "sk-small"), this.themeButton = q("", "", () => e.toggleTheme(), "sk-small"), this.undoButton = q(X.undo, "Undo", () => e.undo(), "sk-small"), this.redoButton = q(X.redo, "Redo", () => e.redo(), "sk-small");
@@ -44213,7 +44213,7 @@ var ts = [
 			return;
 		}
 		if (e.shiftKey && e.code === "Digit0") return this.zoomToActualSize();
-		let r = /^Digit([1-6])$/.exec(e.code);
+		let r = /^Digit([1-4])$/.exec(e.code);
 		if (r) return this.selectSwatch(Number(r[1]) - 1);
 		switch (n) {
 			case "p":
