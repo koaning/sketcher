@@ -1,28 +1,45 @@
 ---
 title: LaTeX conversion
-blurb: Turn handwritten math into typeset LaTeX with Claude, then edit or revert it.
+blurb: Turn handwritten math into typeset LaTeX with Claude, OpenAI, OpenRouter, Ollama or Gemini, then edit or revert it.
 ---
 
-Write some math by hand, lasso it, and press the **LaTeX** button above the selection (or ⌘L). Claude reads the handwriting and the typeset math takes its place.
+Write some math by hand, lasso it, and press the **LaTeX** button above the selection (or ⌘L). The model you chose in Settings reads the handwriting, and the typeset math takes its place.
 
 ![Handwritten x² + y² selected, with the LaTeX button above it, next to a typeset integral](../images/latex-light.png)
 
 A conversion usually takes a few seconds. You can keep drawing meanwhile, and convert several things at once.
 
-## Setup: Claude Code
+## Setup: pick a provider
 
-Conversion runs [Claude Code](https://claude.com/claude-code) (`claude -p`) in the background, so it uses your existing Claude login. No API key needed.
+Open **Sketcher ▸ Settings…** (⌘,) and choose who reads your handwriting. Press **Check** to send a sample (a handwritten *x = 2*) with your settings and see what comes back, before you try it on a board.
 
-1. Install Claude Code.
-2. Run `claude` once in Terminal and log in.
+![The Settings window set to Ollama, with a server, a model and the Check button](../images/settings-light.png)
 
-That's it. Only a picture of the selected strokes is sent, with no tools enabled.
+| Provider | Needs | Notes |
+| --- | --- | --- |
+| **Claude Code** (default) | [Claude Code](https://claude.com/claude-code), logged in | Runs `claude -p` with your existing login. No API key. |
+| **OpenAI** | An [API key](https://platform.openai.com/api-keys) and a model that accepts images | Calls the Chat Completions API. |
+| **OpenRouter** | An [API key](https://openrouter.ai/keys) | One key for many providers' models. **Load list** shows only models that accept images. |
+| **Ollama** | [Ollama](https://ollama.com) running, plus a vision model (`ollama pull qwen2.5vl`) | Runs on your own Mac, free and offline. Local models read handwriting less reliably. |
+| **Gemini API** | An [AI Studio key](https://aistudio.google.com/apikey) | Calls Google's Gemini API directly. |
 
-### Optional settings
+For every provider you can also set:
+
+- **Model**: required for the API providers. **Load list** fetches what your key or server offers. Claude Code uses its own default when it's empty.
+- **Server**: for the API providers, so you can point Ollama at another machine or OpenAI at a compatible endpoint.
+- **Location**: for Claude Code, if `claude` isn't found automatically.
+
+API keys are kept in your login Keychain. If none is saved, Sketcher falls back to `OPENAI_API_KEY`, `OPENROUTER_API_KEY` or `GEMINI_API_KEY` from its environment. That only helps when you launch it from a terminal, because apps opened from Finder don't see shell variables.
+
+Whichever provider you pick, only a picture of the selected strokes is sent. Claude Code runs with no tools enabled.
+
+### From the command line
+
+The Claude Code settings from earlier versions still work:
 
 ```sh
-defaults write com.koaning.sketcher ClaudePath /path/to/claude   # if it isn't found automatically
-defaults write com.koaning.sketcher LatexModel sonnet            # model passed to claude --model (default: Claude Code's)
+defaults write com.koaning.sketcher ClaudePath /path/to/claude   # Location
+defaults write com.koaning.sketcher LatexModel sonnet            # Model (default: Claude Code's)
 ```
 
 ## Working with math items
@@ -41,7 +58,7 @@ A math item keeps the handwriting it came from, so reverting is always possible,
 Math is typeset with a vendored copy of [SwiftMath](https://github.com/mgriebling/SwiftMath), which covers common LaTeX math but not every package.
 
 - Common commands it lacks (`\dfrac`, `\operatorname`, `align`, `aligned` without `&`, …) are rewritten just for display. The stored and copied LaTeX stays as written.
-- If Claude's answer still can't be typeset, Sketcher asks once more.
+- If the model's answer can't be typeset, Sketcher asks once more.
 - Anything left shows as red-underlined source until you fix it.
 
 > The [web version](web.md) typesets with MathJax instead, which handles `align`, `\dfrac` and `\operatorname` natively.

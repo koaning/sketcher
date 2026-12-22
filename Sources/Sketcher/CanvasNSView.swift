@@ -63,8 +63,8 @@ final class CanvasNSView: NSView {
     /// Called with the new drawing and an undo action name.
     var onChange: ((Drawing, String) -> Void)?
 
-    /// Turns selected handwriting into LaTeX. Swapped out in tests.
-    var recognizer: any LatexRecognizer = ClaudeCLIRecognizer()
+    /// Turns selected handwriting into LaTeX, with the provider from Settings. Swapped out in tests.
+    var recognizer: any LatexRecognizer = ConfiguredRecognizer()
 
     // MARK: State
 

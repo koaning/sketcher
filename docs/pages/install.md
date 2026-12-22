@@ -8,7 +8,7 @@ Sketcher is a native macOS app written in Swift. There's no download yet: you bu
 ## Requirements
 
 - **macOS 26** and **Xcode 26** (Swift 6.2).
-- Optional: [Claude Code](https://claude.com/claude-code) for [LaTeX conversion](latex.md). Everything else works without it.
+- Optional, for [LaTeX conversion](latex.md): [Claude Code](https://claude.com/claude-code), or an OpenAI, OpenRouter or Gemini API key, or [Ollama](https://ollama.com). Everything else works without them.
 
 ## Install into /Applications
 
@@ -45,5 +45,5 @@ The tool strip on the left has, from top to bottom: the tools (pen, marker, text
 ## Next steps
 
 - [Drawing](drawing.md) covers the pen, marker and eraser.
-- [LaTeX conversion](latex.md) explains the one-time Claude Code setup.
+- [LaTeX conversion](latex.md) explains how to choose and check a provider.
 - [Keyboard shortcuts](shortcuts.md) lists everything on one page.

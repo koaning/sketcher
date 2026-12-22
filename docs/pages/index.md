@@ -13,7 +13,7 @@ Every page on this site has a Markdown twin: append `.md` to a docs URL (e.g. `d
 - [Drawing](drawing.md): pen, marker, eraser, straight lines and grid snapping.
 - [Selection](selection.md): lasso, move, resize, cut, copy and paste.
 - [Text](text.md): type or dictate onto the board, in four fonts.
-- [LaTeX conversion](latex.md): turn handwritten math into typeset LaTeX with Claude.
+- [LaTeX conversion](latex.md): turn handwritten math into typeset LaTeX with Claude, OpenAI, OpenRouter, Ollama or Gemini.
 - [Images & crop](images.md): paste, resize, rotate and crop pictures.
 - [Chart axes](charts.md): stamp axes and a light grid onto the board, then sketch a chart over them.
 - [Layers, colors & view](canvas.md): layers, palettes, backgrounds, light/dark, pan, zoom and export.

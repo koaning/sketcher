@@ -31,7 +31,7 @@ You need macOS 26 and Xcode 26 / Swift 6.2.
 | | |
 | --- | --- |
 | Tools | `P` pen, `M` marker, `T` text, `E` eraser, `S` lasso; `1`–`6` colors, `[` / `]` width. ⇧ draws straight lines, ⌥ snaps to the grid. |
-| LaTeX | Lasso handwriting, press ⌘L. Runs [Claude Code](https://claude.com/claude-code) (`claude -p`) with your existing login; see [LaTeX conversion](https://koaning.github.io/sketcher/docs/latex/). |
+| LaTeX | Lasso handwriting, press ⌘L. Uses [Claude Code](https://claude.com/claude-code) (`claude -p`) with your existing login by default; Settings (⌘,) switches to OpenAI, OpenRouter, Ollama or Gemini, with a Check button. See [LaTeX conversion](https://koaning.github.io/sketcher/docs/latex/). |
 | Pictures | ⌘V or drop to add; drag to resize and rotate; double-click to crop (never destructive). |
 | Chart axes | Insert ▸ Chart Axes (⇧⌘A) drops axes and a light grid under the ink to sketch a chart on. See [Charts](https://koaning.github.io/sketcher/docs/charts/). |
 | Files | `.sketcher` boards are JSON, with autosave, versions and Recents. See [File format](https://koaning.github.io/sketcher/docs/file-format/). |

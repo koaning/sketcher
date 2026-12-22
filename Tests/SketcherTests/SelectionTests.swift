@@ -201,7 +201,7 @@ private struct FakeRecognizer: LatexRecognizer {
 
     @Test func failedRecognitionLeavesInkAlone() async throws {
         let (h, _, _) = setUp()
-        h.canvas.recognizer = FakeRecognizer(result: .failure(.notLoggedIn))
+        h.canvas.recognizer = FakeRecognizer(result: .failure(.notLoggedIn(.claudeCode)))
         h.stroke(Self.lasso(around: CGRect(x: 200, y: 190, width: 120, height: 50)))
         let before = h.document.drawing
         h.canvas.convertToLatex(nil)
@@ -248,19 +248,19 @@ private struct FakeRecognizer: LatexRecognizer {
         let error = #"{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}"#
         #expect(throws: RecognizerError.self) { try ClaudeCLIRecognizer.parseOutput(Data(error.utf8)) }
         #expect(ClaudeCLIRecognizer.explain(.failed("Not logged in · Please run /login"), stderr: Data(), status: 1)
-            == .notLoggedIn)
+            == .notLoggedIn(.claudeCode))
         #expect(ClaudeCLIRecognizer.explain(.failed(""), stderr: Data("boom".utf8), status: 2) == .failed("boom"))
         let empty = #"{"type":"result","is_error":false,"structured_output":{"latex":"  "}}"#
-        #expect(throws: RecognizerError.empty) { try ClaudeCLIRecognizer.parseOutput(Data(empty.utf8)) }
+        #expect(throws: RecognizerError.empty(.claudeCode)) { try ClaudeCLIRecognizer.parseOutput(Data(empty.utf8)) }
         #expect(throws: RecognizerError.self) { try ClaudeCLIRecognizer.parseOutput(Data("garbage".utf8)) }
     }
 
     @Test func cleansDelimiters() {
-        #expect(ClaudeCLIRecognizer.cleanLatex("```latex\nx^2\n```") == "x^2")
-        #expect(ClaudeCLIRecognizer.cleanLatex(#"\[ a = b \]"#) == "a = b")
-        #expect(ClaudeCLIRecognizer.cleanLatex(#"$x$"#) == "x")
-        #expect(ClaudeCLIRecognizer.cleanLatex(#"\begin{equation}E=mc^2\end{equation}"#) == "E=mc^2")
-        #expect(ClaudeCLIRecognizer.cleanLatex(#"a^{2}"#) == "a^{2}")
+        #expect(LatexPrompt.clean("```latex\nx^2\n```") == "x^2")
+        #expect(LatexPrompt.clean(#"\[ a = b \]"#) == "a = b")
+        #expect(LatexPrompt.clean(#"$x$"#) == "x")
+        #expect(LatexPrompt.clean(#"\begin{equation}E=mc^2\end{equation}"#) == "E=mc^2")
+        #expect(LatexPrompt.clean(#"a^{2}"#) == "a^{2}")
     }
 }
 
@@ -268,36 +268,11 @@ private struct FakeRecognizer: LatexRecognizer {
 @Suite struct LiveClaudeTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SKETCHER_LIVE_CLAUDE"] != nil))
     func recognizesSyntheticHandwriting() async throws {
-        func stroke(_ pts: [CGPoint]) -> Stroke {
-            Stroke(tool: .pen, color: RGBA(0, 0, 0), swatch: 0, width: 4, points: pts)
-        }
-        func seg(_ a: CGPoint, _ b: CGPoint) -> Stroke {
-            stroke((0...12).map { i in
-                let t = CGFloat(i) / 12
-                return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-            })
-        }
-        // "x = 2", written with a mouse.
-        let two = stroke((0...24).map { i -> CGPoint in
-            let t = CGFloat(i) / 24
-            if t < 0.6 {
-                let a = CGFloat.pi * (1.1 - 1.4 * t / 0.6)
-                return CGPoint(x: 200 + 20 * cos(a), y: 22 - 20 * sin(a))
-            }
-            return t < 0.8 ? CGPoint(x: 215 - (t - 0.6) / 0.2 * 33, y: 30 + (t - 0.6) / 0.2 * 30)
-                           : CGPoint(x: 182 + (t - 0.8) / 0.2 * 40, y: 60)
-        })
-        let strokes = [
-            seg(CGPoint(x: 20, y: 10), CGPoint(x: 60, y: 60)), seg(CGPoint(x: 60, y: 10), CGPoint(x: 20, y: 60)),
-            seg(CGPoint(x: 100, y: 28), CGPoint(x: 145, y: 28)), seg(CGPoint(x: 100, y: 44), CGPoint(x: 145, y: 44)),
-            two,
-        ]
-        let png = try #require(Renderer.pngData(for: Drawing(strokes: strokes), theme: .light, scale: 2, padding: 24))
+        let png = try #require(SampleHandwriting.png)
         let start = Date()
-        let latex = try await ClaudeCLIRecognizer().latex(forPNG: png)
+        let latex = try await RetryingRecognizer(backend: ClaudeCLIRecognizer()).latex(forPNG: png)
         print("Live recognition: \(latex) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
-        let compact = latex.replacingOccurrences(of: " ", with: "")
-        #expect(compact.contains("x=2"))
+        #expect(SampleHandwriting.matches(latex))
         #expect(MathRenderer.isValid(latex))
     }
 }

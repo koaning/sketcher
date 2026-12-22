@@ -20,6 +20,8 @@ struct SketcherApp: App {
         // Compact title bar: vertical space is the scarce resource on wide screens.
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .commands { SketcherCommands() }
+
+        Settings { LatexSettingsView() }
     }
 }
 
