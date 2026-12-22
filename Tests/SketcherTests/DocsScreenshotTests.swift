@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 @testable import Sketcher
@@ -270,6 +271,36 @@ extension SelectionTests {
             h.canvas.viewport = viewport
             h.settle()
             try shoot(h, "hero")
+        }
+
+        /// Sketcher ▸ Settings, set to Ollama (no API key, so nothing is read from the Keychain).
+        @Test func settings() throws {
+            let defaults = UserDefaults.standard
+            let keys = [LatexSettingsKeys.provider, LatexSettingsKeys.model(.ollama)]
+            let saved = keys.map { defaults.object(forKey: $0) }
+            defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+            defaults.set(LatexProvider.ollama.rawValue, forKey: LatexSettingsKeys.provider)
+            defaults.set("qwen2.5vl", forKey: LatexSettingsKeys.model(.ollama))
+
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let hosting = NSHostingView(rootView: LatexSettingsView())
+                let window = NSWindow(contentRect: CGRect(origin: .zero, size: hosting.fittingSize),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: appearance)
+                window.contentView = hosting
+                window.setContentSize(hosting.fittingSize)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                hosting.layoutSubtreeIfNeeded()
+                let rep = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+                hosting.cacheDisplay(in: hosting.bounds, to: rep)
+                let url = outDir.appendingPathComponent("settings-\(suffix).png") as CFURL
+                let dest = try #require(CGImageDestinationCreateWithURL(url, UTType.png.identifier as CFString, 1, nil))
+                CGImageDestinationAddImage(dest, try #require(rep.cgImage), nil)
+                #expect(CGImageDestinationFinalize(dest))
+                window.close()
+            }
         }
     }
 }

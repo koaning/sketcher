@@ -348,7 +348,7 @@ extension CanvasNSView {
             }
         }
 
-        // Selections waiting on Claude get a marching outline.
+        // Selections waiting on the recognizer get a marching outline.
         for ids in pendingConversions.values {
             let rect = drawing.bounds(of: ids)
             guard !rect.isNull else { continue }
@@ -615,7 +615,7 @@ extension CanvasNSView {
 
         switch result {
         case .success(let latex):
-            // The handwriting changed while Claude was reading it; don't guess.
+            // The handwriting changed while the model was reading it; don't guess.
             let present = Set(drawing.strokes.map(\.id))
             guard strokeIDs.isSubset(of: present) else { return NSSound.beep() }
             let fit = MathRenderer.fit(latex: latex, to: drawing.bounds(of: strokeIDs))

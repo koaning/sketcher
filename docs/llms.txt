@@ -21,7 +21,7 @@ Each page is plain Markdown.
 - [Drawing](https://koaning.github.io/sketcher/docs/drawing.md): pen, marker, eraser, ⇧ straight lines, ⌥ grid snapping.
 - [Selection](https://koaning.github.io/sketcher/docs/selection.md): lasso, move, resize, cut/copy/paste.
 - [Text](https://koaning.github.io/sketcher/docs/text.md): typing and dictation, sizes, colors, fonts (Sans, Serif, Rounded, Mono).
-- [LaTeX conversion](https://koaning.github.io/sketcher/docs/latex.md): Claude Code setup, editing, Revert to Ink, what SwiftMath supports.
+- [LaTeX conversion](https://koaning.github.io/sketcher/docs/latex.md): choosing a provider (Claude Code, OpenAI, OpenRouter, Ollama, Gemini) and checking it, editing, Revert to Ink, what SwiftMath supports.
 - [Images & crop](https://koaning.github.io/sketcher/docs/images.md): paste and drop pictures, resize, rotate, non-destructive crop.
 - [Chart axes](https://koaning.github.io/sketcher/docs/charts.md): insert axes with a grid (⇧⌘A, ⌥⇧⌘A), draw over them, ⌥ snaps to their grid lines.
 - [Layers, colors & view](https://koaning.github.io/sketcher/docs/canvas.md): layer toggles, palettes, backgrounds, light/dark, pan, zoom, export.

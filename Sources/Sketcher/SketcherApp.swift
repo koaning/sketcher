@@ -22,7 +22,14 @@ struct SketcherApp: App {
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .commands { SketcherCommands() }
 
-        Settings { SettingsView() }
+        Settings {
+            TabView {
+                LatexSettingsView()
+                    .tabItem { Label("LaTeX", systemImage: "function") }
+                SettingsView()
+                    .tabItem { Label("Agents", systemImage: "eye") }
+            }
+        }
     }
 }
 

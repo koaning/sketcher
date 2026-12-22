@@ -5,7 +5,7 @@ blurb: Let Claude Code (or any agent) see the board you're looking at and what y
 
 Sketcher can tell a coding agent what you're looking at. Ask Claude Code "what do you make of the diagram I selected?" in your terminal and it can read the selection and look at it.
 
-It's on by default. Change it in **Sketcher ▸ Settings**.
+It's on by default. Change it in **Sketcher ▸ Settings ▸ Agents**.
 
 ## How it works
 
@@ -38,7 +38,7 @@ It holds references only: the path of the board in the frontmost window, the par
 
 ## Settings
 
-**Sketcher ▸ Settings** (⌘,):
+**Sketcher ▸ Settings ▸ Agents** (⌘,):
 
 | Setting | Default | |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ Add `--dark` for the slate board and `--scale 1` for a smaller picture. `$R --he
 
 ## The Claude Code skill
 
-A skill tells Claude Code where the file is and how to use it, so you don't have to. Install it from **Sketcher ▸ Settings ▸ Install Claude Code Skill**, or from a checkout with:
+A skill tells Claude Code where the file is and how to use it, so you don't have to. Install it from **Sketcher ▸ Settings ▸ Agents ▸ Install Claude Code Skill**, or from a checkout with:
 
 ```sh
 make install-skill      # copies skills/sketcher/SKILL.md to ~/.claude/skills/sketcher/
