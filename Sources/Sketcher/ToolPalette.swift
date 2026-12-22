@@ -63,7 +63,7 @@ struct ToolPalette: View {
             divider
 
             VStack(spacing: 0) {
-                ForEach(Array(theme.palette.enumerated()), id: \.offset) { index, swatch in
+                ForEach(Array(theme.palette.prefix(ToolState.swatchCount).enumerated()), id: \.offset) { index, swatch in
                     SwatchButton(color: swatch, ink: ink, isSelected: tools.swatch == index) {
                         tools.selectSwatch(index)
                     }

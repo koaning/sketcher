@@ -39,6 +39,8 @@ public struct Theme: Equatable, Sendable {
     }
 
     /// Ink on paper: black, gray, blue, red, green, yellow.
+    /// Only the first four are offered for new ink; green and yellow remain so older drawings
+    /// that used them still follow the theme.
     public static let lightPalette: [RGBA] = [
         RGBA(0.11, 0.11, 0.12),
         RGBA(0.54, 0.54, 0.56),

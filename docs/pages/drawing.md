@@ -13,7 +13,7 @@ Sketcher has two kinds of ink and an eraser. Pick them with a key or from the st
 
 ## Colors and widths
 
-- `1`–`6` pick one of the six colors, or click a swatch in the strip.
+- `1`–`4` pick one of the four colors, or click a swatch in the strip.
 - `[` and `]` step through the three line widths (the dots in the strip).
 
 Colors are palette slots rather than fixed colors: a stroke drawn in "blue" stays blue in light mode and becomes sky blue in dark mode. See [Layers, colors & view](canvas.md#colors).

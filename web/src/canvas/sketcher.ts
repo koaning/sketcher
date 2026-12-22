@@ -915,7 +915,7 @@ export class Sketcher {
     }
     // Shift+0 stands in for ⌘1, which browsers keep for switching tabs.
     if (e.shiftKey && e.code === "Digit0") return this.zoomToActualSize();
-    const digit = /^Digit([1-6])$/.exec(e.code);
+    const digit = /^Digit([1-4])$/.exec(e.code);
     if (digit) return this.selectSwatch(Number(digit[1]) - 1);
     switch (key) {
       case "p":
