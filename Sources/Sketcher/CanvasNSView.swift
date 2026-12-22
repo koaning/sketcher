@@ -9,7 +9,8 @@ import UniformTypeIdentifiers
 /// every change is reported through `onChange` so the document can record it (with undo).
 /// Selection, clipboard and "Convert to LaTeX" live in `CanvasNSView+Selection.swift`;
 /// pasted pictures (rotating, cropping) in `CanvasNSView+ImageEditing.swift`; typing and editing
-/// text in `CanvasNSView+Text.swift`; widgets (chart axes) in `CanvasNSView+Widgets.swift`.
+/// text in `CanvasNSView+Text.swift`; widgets (chart axes) in `CanvasNSView+Widgets.swift`;
+/// sharing the view with coding agents in `CanvasNSView+Agents.swift`.
 final class CanvasNSView: NSView {
     // MARK: Inputs from SwiftUI
 
@@ -20,6 +21,7 @@ final class CanvasNSView: NSView {
             textDrawingChanged()
             pruneSelection()
             needsDisplay = true
+            agentStateChanged()
         }
     }
 
@@ -73,6 +75,7 @@ final class CanvasNSView: NSView {
             guard viewport != oldValue else { return }
             updateSelectionBar()
             layoutTextEditor()
+            agentStateChanged()
         }
     }
     private var didInitialFit = false
@@ -100,6 +103,7 @@ final class CanvasNSView: NSView {
             if let session = cropSession, !selection.contains(session.imageID) { commitCrop() }
             needsDisplay = true
             updateSelectionBar()
+            agentStateChanged()
         }
     }
 
@@ -130,6 +134,10 @@ final class CanvasNSView: NSView {
     var pendingPhase: CGFloat = 0
 
     var selectionBar: NSHostingView<SelectionBar>?
+    /// Key-window and close observers for sharing the view with agents (`CanvasNSView+Agents`).
+    var windowObservers: [NSObjectProtocol] = []
+    /// Where view and selection changes are reported. Swapped out in tests.
+    var agentLink = AgentLink.shared
     var mathEditor: NSPopover?
     /// The text item being typed or dictated, shown in an inline `NSTextView`.
     var textSession: TextSession?
@@ -160,6 +168,7 @@ final class CanvasNSView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        observeWindowForAgents()
         guard let window else { return }
         window.makeFirstResponder(self)
         window.acceptsMouseMovedEvents = true
@@ -174,6 +183,7 @@ final class CanvasNSView: NSView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         fitInitiallyIfNeeded()
+        agentStateChanged()
     }
 
     private func fitInitiallyIfNeeded() {
@@ -584,7 +594,7 @@ final class CanvasNSView: NSView {
         case "s": tools.tool = .select
         case "[": tools.adjustWidth(by: -1)
         case "]": tools.adjustWidth(by: 1)
-        case "1", "2", "3", "4", "5", "6":
+        case "1", "2", "3", "4":
             tools.selectSwatch(Int(chars)! - 1)
         case "\u{7f}", String(Character(UnicodeScalar(NSDeleteFunctionKey)!)):
             if selection.isEmpty { super.keyDown(with: event) } else { deleteSelection() }

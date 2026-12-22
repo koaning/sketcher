@@ -2,7 +2,7 @@ import type { Rect } from "../core/geometry";
 import type { RGBA } from "../core/model";
 import { type Theme, css } from "../core/theme";
 import { sizedSVG, typeset } from "../math/typeset";
-import { h, isMac, shortcut } from "./dom";
+import { h, isMac, isolate, placePopover, shortcut } from "./dom";
 
 export interface MathEditorActions {
   commit(latex: string): void;
@@ -46,10 +46,7 @@ export class MathEditor {
         this.actions.commit(this.text.value);
       }
     });
-    this.el.addEventListener("keyup", (e) => e.stopPropagation());
-    this.el.addEventListener("pointerdown", (e) => e.stopPropagation());
-    this.el.addEventListener("wheel", (e) => e.stopPropagation());
-    for (const type of ["copy", "cut", "paste"]) this.el.addEventListener(type, (e) => e.stopPropagation());
+    isolate(this.el);
   }
 
   get isOpen(): boolean {
@@ -75,13 +72,7 @@ export class MathEditor {
 
   /** Places the popover below the item (or above it if there's no room), inside the board. */
   position(anchor: Rect): void {
-    const w = this.el.offsetWidth, hgt = this.el.offsetHeight;
-    const W = this.host.clientWidth, H = this.host.clientHeight;
-    let y = anchor.y + anchor.h + 12;
-    if (y + hgt > H - 8 && anchor.y - hgt - 12 >= 8) y = anchor.y - hgt - 12;
-    const x = anchor.x + anchor.w / 2 - w / 2;
-    this.el.style.left = `${Math.max(8, Math.min(W - w - 8, x))}px`;
-    this.el.style.top = `${Math.max(8, Math.min(H - hgt - 8, y))}px`;
+    placePopover(this.el, anchor, this.host);
   }
 
   private updatePreview(): void {

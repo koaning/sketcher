@@ -9,3 +9,9 @@ node_modules/
 .venv/
 __pycache__/
 /site/
+
+# moku checkout used by scripts/moku.sh
+.moku/
+
+# marimo session cache next to notebooks
+__marimo__/

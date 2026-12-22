@@ -10,6 +10,7 @@ struct SketcherApp: App {
         // Open straight into a blank board instead of the iCloud open panel.
         UserDefaults.standard.register(defaults: ["NSShowAppCentricOpenPanelInsteadOfUntitledFile": false])
         ToolState.shared.installTabletMonitor()
+        AgentSharing.registerDefaults()
     }
 
     var body: some Scene {
@@ -21,7 +22,14 @@ struct SketcherApp: App {
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .commands { SketcherCommands() }
 
-        Settings { LatexSettingsView() }
+        Settings {
+            TabView {
+                LatexSettingsView()
+                    .tabItem { Label("LaTeX", systemImage: "function") }
+                SettingsView()
+                    .tabItem { Label("Agents", systemImage: "eye") }
+            }
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 import { type Point, type Rect, boundsOf, center, contains, intersects, outset, rectFromPoints } from "./geometry";
-import { type MathItem, type Stroke, mathBounds, strokeBounds } from "./model";
+import { EMBED_HEADER, type EmbedItem, type MathItem, type Stroke, embedBounds, mathBounds, strokeBounds } from "./model";
 
 /** Shortest distance from `p` to the segment `a`–`b`. */
 export function pointSegmentDistance(p: Point, a: Point, b: Point): number {
@@ -98,4 +98,20 @@ export function mathItemsTouched(items: readonly MathItem[], e1: Point, e2: Poin
       return c.some((a, i) => segmentsIntersect(e1, e2, a, c[(i + 1) % 4]));
     })
     .map((m) => m.id);
+}
+
+/** Embeds whose center is inside the lasso. */
+export function embedsInLasso(lasso: readonly Point[], items: readonly EmbedItem[]): string[] {
+  return items.filter((e) => polygonContains(lasso, center(embedBounds(e)))).map((e) => e.id);
+}
+
+/** The topmost embed under `p`, and whether `p` is on its header (the handle) or its content. */
+export function embedAt(p: Point, items: readonly EmbedItem[], slack = 0): { id: string; part: "header" | "body" } | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const e = items[i];
+    const r = embedBounds(e);
+    if (!contains(outset(r, slack), p)) continue;
+    return { id: e.id, part: p.y < r.y + EMBED_HEADER * e.scale ? "header" : "body" };
+  }
+  return null;
 }

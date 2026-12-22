@@ -81,8 +81,9 @@ class Sketcher(anywidget.AnyWidget):
         Path(path).write_text(json.dumps(self.drawing, sort_keys=True, separators=(",", ":")))
 
     def clear(self) -> None:
-        """Removes all strokes and math, keeping the background."""
-        self.drawing = {**self.drawing, "strokes": [], "math": []}
+        """Removes all strokes, math and embedded items, keeping the background."""
+        kept = {k: v for k, v in self.drawing.items() if k != "embeds"}
+        self.drawing = {**kept, "strokes": [], "math": []}
 
     @property
     def strokes(self) -> list[dict]:

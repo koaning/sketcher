@@ -282,3 +282,136 @@
   background: var(--sk-accent);
   color: white;
 }
+
+/* Embedded items. The layer and plane let the pointer through; only card content takes it, and
+   only while the select tool is on (the content is `inert` otherwise), so pens draw over cards. */
+.sk-embeds,
+.sk-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sk-overlay {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sk-embed-plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.sk-embed {
+  --sk-embed-paper: white;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+  border-radius: 10px;
+  background: var(--sk-embed-paper);
+  border: 1px solid color-mix(in srgb, var(--sk-ink) 14%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+.sk-dark .sk-embed {
+  --sk-embed-paper: rgb(30, 31, 34);
+}
+.sk-embed.sk-active {
+  border-color: color-mix(in srgb, var(--sk-accent) 55%, transparent);
+}
+.sk-embed-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--sk-ink) 60%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--sk-ink) 8%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sk-embed-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sk-embed-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+.sk-embed-body {
+  display: flow-root;
+}
+.sk-embed-placeholder {
+  padding: 12px;
+  opacity: 0.5;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* Ask Claude */
+.sk-ask {
+  width: 380px;
+  gap: 8px;
+}
+.sk-ask-label {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.sk-ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sk-ask-chips[hidden] {
+  display: none;
+}
+.sk-ask-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--sk-accent) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sk-accent) 8%, transparent);
+  color: inherit;
+  font: 500 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+}
+.sk-ask-chip:hover {
+  background: color-mix(in srgb, var(--sk-accent) 16%, transparent);
+}
+.sk-ask-chip code {
+  font: 600 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--sk-accent);
+}
+.sk-ask-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.6;
+}
+.sk-ask-text {
+  height: auto;
+  min-height: 52px;
+  font: 400 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+.sk-ask-hint {
+  margin-right: auto;
+  align-self: center;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.5;
+}
+.sk-editor-button:disabled {
+  opacity: 0.45;
+}

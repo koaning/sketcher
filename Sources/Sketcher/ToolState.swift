@@ -51,7 +51,9 @@ extension TextStyle {
 final class ToolState {
     static let shared = ToolState()
 
-    static let swatchCount = Theme.lightPalette.count
+    /// Palette slots offered in the tool strip and on keys 1–4. Older drawings may still use the
+    /// slots after these (green, yellow); they keep rendering through the theme palette.
+    static let swatchCount = 4
 
     /// On-screen widths (points) for the small / medium / large presets.
     static let penWidths: [CGFloat] = [1.5, 2.5, 6]

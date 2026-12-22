@@ -108,7 +108,7 @@ import Testing
         #expect(h.document.drawing.strokes.last?.swatch == 3)
         #expect(h.document.drawing.strokes.last?.color == Theme.lightPalette[3])
 
-        tools.tool = .marker; tools.selectSwatch(5); h.settle()  // yellow highlighter
+        tools.tool = .marker; tools.selectSwatch(2); h.settle()  // blue highlighter
         h.stroke(Self.line(CGPoint(x: 500, y: 420), CGPoint(x: 700, y: 420), wobble: 2))
         #expect(h.document.drawing.strokes.last?.tool == .marker)
 

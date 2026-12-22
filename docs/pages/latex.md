@@ -11,7 +11,7 @@ A conversion usually takes a few seconds. You can keep drawing meanwhile, and co
 
 ## Setup: pick a provider
 
-Open **Sketcher ▸ Settings…** (⌘,) and choose who reads your handwriting. Press **Check** to send a sample (a handwritten *x = 2*) with your settings and see what comes back, before you try it on a board.
+Open **Sketcher ▸ Settings…** (⌘,), go to the **LaTeX** tab, and choose who reads your handwriting. Press **Check** to send a sample (a handwritten *x = 2*) with your settings and see what comes back, before you try it on a board.
 
 ![The Settings window set to Ollama, with a server, a model and the Check button](../images/settings-light.png)
 

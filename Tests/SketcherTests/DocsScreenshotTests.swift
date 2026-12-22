@@ -128,7 +128,7 @@ extension SelectionTests {
             h.stroke(CanvasInteractionTests.line(CGPoint(x: 465, y: 210), CGPoint(x: 625, y: 210)), flags: .shift)
             h.stroke(CanvasInteractionTests.line(CGPoint(x: 605, y: 195), CGPoint(x: 627, y: 210), n: 6, wobble: 0))
             h.stroke(CanvasInteractionTests.line(CGPoint(x: 605, y: 225), CGPoint(x: 627, y: 210), n: 6, wobble: 0))
-            ToolState.shared.tool = .marker; ToolState.shared.selectSwatch(5); h.settle()
+            ToolState.shared.tool = .marker; ToolState.shared.selectSwatch(2); h.settle()
             h.stroke(CanvasInteractionTests.line(CGPoint(x: 330, y: 400), CGPoint(x: 760, y: 400), wobble: 2))
             ToolState.shared.tool = .select; h.settle()
             // Lasso the right-hand box and its scribbles.
@@ -177,7 +177,7 @@ extension SelectionTests {
             add("make deploy   # Mono: SF Mono", 240, 350, 22, .mono, swatch: 2)
             h.document.drawing = drawing
             h.settle()
-            ToolState.shared.tool = .marker; ToolState.shared.selectSwatch(5); h.settle()
+            ToolState.shared.tool = .marker; ToolState.shared.selectSwatch(2); h.settle()
             h.stroke(CanvasInteractionTests.line(CGPoint(x: 232, y: 166), CGPoint(x: 545, y: 166), wobble: 1.5))
             ToolState.shared.tool = .pen; ToolState.shared.selectSwatch(3); h.settle()
             h.stroke(Self.wobbly([CGPoint(x: 660, y: 358), CGPoint(x: 668, y: 366), CGPoint(x: 676, y: 374)]
@@ -238,7 +238,7 @@ extension SelectionTests {
             ink((0...48).map { i in
                 let x = o.x - 120 + Double(i) * 5
                 return CGPoint(x: x, y: o.y + 72 - pow((x - o.x) / 120, 2) * 220)
-            }, swatch: 4)
+            }, swatch: 3)
             ink((0...80).map { i in
                 let x = o.x - 160 + Double(i) * 4
                 return CGPoint(x: x, y: o.y - 60 * sin((x - o.x) / 32))

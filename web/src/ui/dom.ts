@@ -32,3 +32,19 @@ export function shortcut(key: string, { shift = false, mod = true } = {}): strin
   if (isMac) return `${shift ? "⇧" : ""}${mod ? "⌘" : ""}${key}`;
   return [mod ? "Ctrl" : "", shift ? "Shift" : "", key].filter(Boolean).join("+");
 }
+
+/** Places a popover below `anchor` (or above it if there's no room), inside `host`. */
+export function placePopover(el: HTMLElement, anchor: { x: number; y: number; w: number; h: number }, host: HTMLElement): void {
+  const w = el.offsetWidth, hgt = el.offsetHeight;
+  const W = host.clientWidth, H = host.clientHeight;
+  let y = anchor.y + anchor.h + 12;
+  if (y + hgt > H - 8 && anchor.y - hgt - 12 >= 8) y = anchor.y - hgt - 12;
+  const x = anchor.x + anchor.w / 2 - w / 2;
+  el.style.left = `${Math.max(8, Math.min(W - w - 8, x))}px`;
+  el.style.top = `${Math.max(8, Math.min(H - hgt - 8, y))}px`;
+}
+
+/** Keeps keys, clicks, scrolling and clipboard events in a popover away from the board and the page. */
+export function isolate(el: HTMLElement): void {
+  for (const type of ["keyup", "pointerdown", "wheel", "copy", "cut", "paste"]) el.addEventListener(type, (e) => e.stopPropagation());
+}

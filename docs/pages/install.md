@@ -38,9 +38,9 @@ This builds `build/Sketcher.app` (generating the app icon on the way) and opens 
 
 Sketcher is a document app: **File ▸ New** (⌘N) opens an empty board, and boards save as `.sketcher` files with the usual Mac document features: autosave, versions and Recents.
 
-The tool strip on the left has, from top to bottom: the tools (pen, marker, text, eraser, lasso), line widths, the six colors, the background, light/dark, and undo/redo. Start drawing; the canvas has no edges.
+The tool strip on the left has, from top to bottom: the tools (pen, marker, text, eraser, lasso), line widths, the four colors, the background, light/dark, and undo/redo. Start drawing; the canvas has no edges.
 
-![Sketcher with a small diagram drawn in pen, blue and red ink and a yellow marker](../images/screenshot-light.png)
+![Sketcher with a small diagram drawn in pen, blue and red ink and a blue marker](../images/screenshot-light.png)
 
 ## Next steps
 

@@ -1,14 +1,18 @@
 // The whiteboard component. Everything is scoped to the element it is mounted in, so several
 // can live on one page (a notebook with several widgets, say).
 import {
-  boundsOfIDs, converting, editingLatex, fragment as fragmentOf, inserting, removing, revertingToInk, scaling, translating,
+  type ArrowLink, type EmbedContent, arrowLinks, boundsOfIDs, converting, editingLatex, embedding, fragment as fragmentOf, inserting, linking,
+  refiningEmbed, removing, revertingEmbedToInk, revertingToInk, scaling, translating, updatingEmbed, updatingLink,
 } from "../core/edits";
 import { type Point, type Rect, boundsOf, center, contains, distance, outset } from "../core/geometry";
-import { mathItemAt, mathItemsInLasso, mathItemsTouched, strokesInLasso, strokesTouched } from "../core/hitTest";
 import {
-  BACKGROUNDS, type Background, type Drawing, type MathItem, type Stroke, contentBounds, emptyDrawing, isEmpty,
-  mathBounds, newID, strokeBounds,
+  embedAt, embedsInLasso, mathItemAt, mathItemsInLasso, mathItemsTouched, strokesInLasso, strokesTouched,
+} from "../core/hitTest";
+import {
+  BACKGROUNDS, type Background, type Drawing, EMBED_HEADER, type EmbedItem, type LinkItem, type MathItem, type Stroke, contentBounds,
+  embedBounds, emptyDrawing, isEmpty, mathBounds, newID, strokeBounds,
 } from "../core/model";
+import { type WireCurve, pointOnWire, wireAt as nearestWire, wireCurve } from "../core/wires";
 import { smoothPath } from "../core/smoothing";
 import { Theme, css } from "../core/theme";
 import { Viewport } from "../core/viewport";
@@ -17,7 +21,8 @@ import { renderPNG } from "../render/export";
 import { drawMath, fitMath, layoutSize, onMathImageLoad } from "../math/mathRenderer";
 import { RecognizerError, type RunClaude, recognizeLatex } from "../math/recognizer";
 import { isValidLatex } from "../math/typeset";
-import { type Item, drawInk, pathFor } from "../render/renderer";
+import { type Item, drawInk, drawWire, pathFor } from "../render/renderer";
+import { type AskChip, AskPrompt } from "../ui/askPrompt";
 import { h, isMac, shortcut } from "../ui/dom";
 import { MathEditor } from "../ui/mathEditor";
 import { ContextMenu, type MenuEntry } from "../ui/menu";
@@ -27,11 +32,85 @@ import { Toast } from "../ui/toast";
 import styles from "../ui/styles.css?inline";
 import { type Appearance, systemIsDark, watchSystemAppearance } from "./appearance";
 import { copyImage, readFragment, writeFragment } from "./clipboard";
+import { EmbedLayer, type MountEmbed, framesPath } from "./embedLayer";
 import { ERASER_RADIUS, MIN_POINT_SPACING, type Tool, ToolState } from "./tools";
 import { UndoStack } from "./undo";
 
 export type { Appearance } from "./appearance";
 export type { Tool } from "./tools";
+export type { MountEmbed } from "./embedLayer";
+
+/** A selection and what the person wants it to become, for `SketcherOptions.ask`. */
+export interface AskRequest {
+  /** What the person asked for. Empty when they sent the sketch alone: work it out from `png`. */
+  prompt: string;
+  /** The selection on plain light paper (base64 PNG), embeds drawn as labelled boxes. */
+  png: string;
+  /** The whole board drawn the same way, with the selection outlined (base64 PNG). */
+  context: string;
+  /** Arrows drawn between the selection and the embeds around it (`null` is the selection). */
+  arrows: ArrowLink[];
+  /** The selection's bounds, in canvas coordinates. */
+  bounds: Rect;
+  /** A suggested size for a new embed, from the size of the selected handwriting. */
+  size: { w: number; h: number };
+  strokes: Stroke[];
+  math: MathItem[];
+  embeds: EmbedItem[];
+  /** Aborted when the person cancels (Esc) while waiting. */
+  signal: AbortSignal;
+}
+
+/** Other embeds an answer changes along the way (ones an arrow from the selection points at). */
+export interface AskSideUpdate {
+  id: string;
+  data: Record<string, unknown> | null;
+}
+
+/** What to do with an answered `AskRequest`. `updates` are applied in the same undo step. */
+export type AskResult =
+  /** Replace the selected handwriting with a new embed. */
+  | { kind: "insert"; ref: string; title: string; data: Record<string, unknown> | null; updates?: AskSideUpdate[] }
+  /** Change a selected embed; the selected handwriting becomes part of its ink. */
+  | {
+    kind: "update"; id: string; ref?: string; title?: string; data?: Record<string, unknown> | null;
+    updates?: AskSideUpdate[];
+  }
+  /** Leave the board alone, optionally telling the person why. */
+  | { kind: "none"; message?: string };
+
+/**
+ * A dependency between two embeds the host knows of (by `ref`), such as one notebook cell reading
+ * another's variable. Links the board has are checked against these; the rest show as ghosts.
+ */
+export interface Wire {
+  from: string;
+  to: string;
+  /** What flows along it, e.g. a variable name. */
+  label: string;
+}
+
+/** A wire dragged from one embed to another, and what the person wants the connection to do. */
+export interface ConnectRequest {
+  from: EmbedItem;
+  to: EmbedItem;
+  /** The link being changed, when an existing connection is asked about again. */
+  link: LinkItem | null;
+  /** What the person asked for. Empty: work out the most sensible connection. */
+  prompt: string;
+  /** The whole board with both cards outlined (base64 PNG). */
+  context: string;
+  /** Aborted when the person cancels (Esc) while waiting. */
+  signal: AbortSignal;
+}
+
+/** What to do with an answered `ConnectRequest`. `updates` are applied in the same undo step. */
+export type ConnectResult =
+  | { kind: "link"; label: string; data: Record<string, unknown> | null; updates?: AskSideUpdate[] }
+  | { kind: "none"; message?: string };
+
+/** One thing an embed offers to others (a variable, say), shown as a chip when connecting from it. */
+export type EmbedOutput = AskChip;
 
 export interface SketcherOptions {
   drawing?: Drawing;
@@ -46,6 +125,43 @@ export interface SketcherOptions {
   fileName?: string;
   /** Runs `claude -p` for Convert to LaTeX (the widget asks the Python kernel). */
   recognize?: RunClaude;
+  /** Fills embed cards with live content. Without it a card shows its `ref`. */
+  mountEmbed?: MountEmbed;
+  /** Turns a selection and a prompt into an embed. Without it there is no Ask action. */
+  ask?: (request: AskRequest) => Promise<AskResult>;
+  /** Called on a double-click on an embed's header. */
+  onEmbedOpen?: (item: EmbedItem) => void;
+  /** Connects two embeds. Without it there is no Connect tool. */
+  connect?: (request: ConnectRequest) => Promise<ConnectResult>;
+  /** What an embed offers to others, for the connect prompt. */
+  describeEmbed?: (item: EmbedItem) => readonly EmbedOutput[];
+  /**
+   * Called when a link is deleted on its own (not with a card). Returns changes to other embeds
+   * to make in the same undo step, e.g. putting back the code from before the connection.
+   */
+  disconnect?: (link: LinkItem, signal: AbortSignal) => Promise<AskSideUpdate[]>;
+  /** Called on a double-click on a link. */
+  onLinkOpen?: (link: LinkItem) => void;
+}
+
+/** Work waiting on Claude: the items it's about (marching ants), a label, and a way to cancel. */
+interface Pending {
+  ids: Set<string>;
+  label: string | null;
+  abort: AbortController | null;
+  /** A connection being made: the ants run along the wire instead of around the items. */
+  wire?: { from: string; to: string };
+}
+
+/** A wire as drawn: a link, a dependency without one (ghost), or one being made. */
+interface DrawnWire {
+  key: string;
+  curve: WireCurve;
+  from: string;
+  to: string;
+  label: string;
+  state: "linked" | "ghost" | "broken" | "pending" | "dragging";
+  link: LinkItem | null;
 }
 
 /** `p' = p * s + t`: the live preview of a move or resize. */
@@ -64,6 +180,7 @@ type Gesture =
   | { kind: "move"; pointerId: number; anchor: Point; offset: Point }
   | { kind: "scale"; pointerId: number; anchor: Point; start: Point; factor: number }
   | { kind: "pan"; pointerId: number; last: Point }
+  | { kind: "connect"; pointerId: number; from: string; to: string | null; point: Point }
   | { kind: "pinch"; last: { center: Point; spread: number } };
 
 const ACCENT = { r: 0, g: 0.478, b: 1, a: 1 };
@@ -74,6 +191,11 @@ export class Sketcher {
   readonly root: HTMLDivElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  /** Above the embeds: ink drawn over them, selection chrome, lasso, pending outlines. */
+  private readonly overlay: HTMLCanvasElement;
+  private readonly octx: CanvasRenderingContext2D;
+  private readonly embeds: EmbedLayer;
+  private readonly askPrompt: AskPrompt;
   private readonly palette: Palette;
   private readonly selectionBar: SelectionBar;
   private readonly menu: ContextMenu;
@@ -92,9 +214,23 @@ export class Sketcher {
   /** Hidden layers can't be selected or erased. */
   private showsInk = true;
   private showsMath = true;
-  /** Strokes waiting on Claude, by conversion. */
-  private readonly pending = new Map<string, Set<string>>();
+  /** Items waiting on Claude, by request. */
+  private readonly pending = new Map<string, Pending>();
   private pendingFrame = 0;
+
+  /** Dependencies the host reported (see `setWires`), or null if it hasn't. */
+  private hostWires: readonly Wire[] | null = null;
+  /** Each link's data as of the last `setWires`: a link made or changed since isn't checked yet. */
+  private checkedLinks = new Map<string, LinkItem>();
+  /** A selected link (selection of board items and of a link are exclusive). */
+  private selectedLink: string | null = null;
+  /** The card or link under the pointer, whose wires show. */
+  private hoveredEmbed: string | null = null;
+  /** The card under the pointer as the canvas sees it (when cards don't take the pointer). */
+  private hoveredCard: string | null = null;
+  private hoveredLink: string | null = null;
+  /** The two cards the Ask prompt is connecting, while it's open for that. */
+  private connecting: { from: string; to: string; link: string | null } | null = null;
 
   private gesture: Gesture | null = null;
   private readonly touches = new Map<number, Point>();
@@ -127,6 +263,17 @@ export class Sketcher {
     const style = h("style", {}, [styles]);
     this.canvas = h("canvas", { class: "sk-canvas" });
     this.ctx = this.canvas.getContext("2d")!;
+    this.overlay = h("canvas", { class: "sk-overlay" });
+    this.octx = this.overlay.getContext("2d")!;
+    this.embeds = new EmbedLayer(options.mountEmbed, {
+      fit: (id, size) => this.updateEmbed(id, { size }, { undoable: false, name: "Fit Embed" }),
+      wheel: (e) => this.wheel(e),
+      hover: (id) => {
+        if (this.hoveredEmbed === id) return;
+        this.hoveredEmbed = id;
+        this.requestRender();
+      },
+    });
     this.palette = new Palette({
       setTool: (t) => this.setTool(t),
       setWidth: (i) => {
@@ -145,8 +292,9 @@ export class Sketcher {
       },
       undo: () => this.undo(),
       redo: () => this.redo(),
-    });
+    }, { connect: !!options.connect });
     this.selectionBar = new SelectionBar({
+      ask: () => this.openAsk(),
       convert: () => void this.convertToLatex(),
       edit: () => this.editLatex(),
       revert: () => this.revertToInk(),
@@ -158,8 +306,18 @@ export class Sketcher {
       commit: (latex) => this.commitLatexEdit(latex),
       cancel: () => this.closeEditor(),
     });
+    this.askPrompt = new AskPrompt(this.root, {
+      submit: (prompt) => {
+        const connecting = this.connecting;
+        this.closeAsk();
+        if (connecting) void this.connect(connecting.from, connecting.to, prompt, connecting.link);
+        else void this.ask(prompt);
+      },
+      cancel: () => this.closeAsk(),
+    });
     this.root.append(
-      style, this.canvas, this.palette.el, this.selectionBar.el, this.editor.el, this.menu.el, this.toast.el,
+      style, this.canvas, this.embeds.el, this.overlay, this.palette.el, this.selectionBar.el, this.editor.el,
+      this.askPrompt.el, this.menu.el, this.toast.el,
     );
     host.append(this.root);
 
@@ -175,6 +333,15 @@ export class Sketcher {
 
   getSelection(): ReadonlySet<string> {
     return this.selection;
+  }
+
+  /** Selects these items (switching to the select tool), ignoring IDs that aren't on the board. */
+  setSelection(ids: Iterable<string>): void {
+    const available = this.selectableIDs;
+    this.tools.tool = "select";
+    this.selectedLink = null;
+    this.selection = new Set([...ids].filter((id) => available.has(id)));
+    this.toolsChanged();
   }
 
   getViewport(): Viewport {
@@ -197,7 +364,11 @@ export class Sketcher {
   }
 
   setTool(tool: Tool): void {
-    if (tool !== "select") this.selection.clear();
+    if (tool === "connect" && !this.options.connect) return;
+    if (tool !== "select") {
+      this.selection.clear();
+      this.selectedLink = null;
+    }
     this.tools.tool = tool;
     this.toolsChanged();
   }
@@ -240,17 +411,23 @@ export class Sketcher {
 
   selectAll(): void {
     this.tools.tool = "select";
-    this.selection = new Set([...this.visibleStrokes.map((s) => s.id), ...this.visibleMath.map((m) => m.id)]);
+    this.selectedLink = null;
+    this.selection = this.selectableIDs;
     this.toolsChanged();
   }
 
   clearCanvas(): void {
     if (isEmpty(this.drawing)) return;
     this.selection.clear();
-    this.commit({ ...this.drawing, strokes: [], math: [] }, "Clear Canvas");
+    this.selectedLink = null;
+    this.commit({ ...this.drawing, strokes: [], math: [], embeds: [], links: [] }, "Clear Canvas");
   }
 
   deleteSelection(): void {
+    if (this.selectedLink) {
+      void this.deleteLink(this.selectedLink);
+      return;
+    }
     if (this.selection.size === 0) return;
     const next = removing(this.drawing, this.selection);
     this.selection.clear();
@@ -287,6 +464,312 @@ export class Sketcher {
     return { ink: this.showsInk, math: this.showsMath };
   }
 
+  // MARK: Embeds
+
+  getEmbeds(): readonly EmbedItem[] {
+    return this.drawing.embeds;
+  }
+
+  /**
+   * Adds an embed, by default in the middle of the view at the content's natural size.
+   * Can be undone. Returns its ID.
+   */
+  insertEmbed(
+    content: EmbedContent, { origin, size = { w: 480, h: 320 }, select = true }: { origin?: Point; size?: { w: number; h: number }; select?: boolean } = {},
+  ): string {
+    const at = origin ?? (() => {
+      const c = this.viewport.toCanvas(this.viewCenter);
+      return { x: c.x - size.w / 2, y: c.y - size.h / 2 };
+    })();
+    const { drawing, id } = embedding(this.drawing, new Set(), at, size, content);
+    if (select) {
+      this.tools.tool = "select";
+      this.selection = new Set([id]);
+    }
+    this.commit(drawing, "Insert");
+    return id;
+  }
+
+  /**
+   * Changes an embed. With `undoable: false` the change isn't recorded for undo (for things the
+   * host keeps in step by itself, like a card fitting its content); `onChange` still hears of it.
+   */
+  updateEmbed(
+    id: string, patch: Partial<Omit<EmbedItem, "id">>, { undoable = true, name = "Change" }: { undoable?: boolean; name?: string } = {},
+  ): void {
+    if (!this.drawing.embeds.some((e) => e.id === id)) return;
+    const next = updatingEmbed(this.drawing, id, patch);
+    if (undoable) {
+      this.commit(next, name);
+      return;
+    }
+    this.drawing = next;
+    this.toolsChanged();
+    this.options.onChange?.(next, name);
+  }
+
+  // MARK: Links
+
+  getLinks(): readonly LinkItem[] {
+    return this.drawing.links;
+  }
+
+  /**
+   * Tells the board which embeds depend on which (by `ref`), e.g. from a notebook's dataflow. A
+   * link with no such dependency shows as broken; a dependency with no link shows as a ghost wire.
+   */
+  setWires(wires: readonly Wire[]): void {
+    this.hostWires = wires;
+    this.checkedLinks = new Map(this.drawing.links.map((l) => [l.id, l]));
+    this.requestRender();
+  }
+
+  /**
+   * Changes a link's label or host data. With `undoable: false` the change isn't recorded for undo
+   * (for things the host keeps in step by itself); `onChange` still hears of it.
+   */
+  updateLink(
+    id: string, patch: Partial<Pick<LinkItem, "label" | "data">>, { undoable = true, name = "Change" }: { undoable?: boolean; name?: string } = {},
+  ): void {
+    if (!this.drawing.links.some((l) => l.id === id)) return;
+    const next = updatingLink(this.drawing, id, patch);
+    if (undoable) {
+      this.commit(next, name);
+      return;
+    }
+    this.drawing = next;
+    this.toolsChanged();
+    this.options.onChange?.(next, name);
+  }
+
+  /** Selects a link (switching to the select tool). */
+  selectLink(id: string | null): void {
+    if (id !== null && !this.drawing.links.some((l) => l.id === id)) return;
+    this.tools.tool = "select";
+    this.selection.clear();
+    this.selectedLink = id;
+    this.toolsChanged();
+  }
+
+  getSelectedLink(): LinkItem | null {
+    return this.drawing.links.find((l) => l.id === this.selectedLink) ?? null;
+  }
+
+  /**
+   * Opens the connect prompt for a wire from one embed to another (or, with `link`, to ask about
+   * an existing connection again). Needs a `connect` option.
+   */
+  openConnect(from: string, to: string, link: string | null = null): void {
+    const a = this.drawing.embeds.find((e) => e.id === from), b = this.drawing.embeds.find((e) => e.id === to);
+    if (!this.options.connect || !a || !b || a === b) return;
+    this.menu.close();
+    this.closeEditor();
+    this.closeAsk();
+    this.connecting = { from, to, link };
+    const name = (e: EmbedItem) => `“${e.title || e.ref}”`;
+    this.askPrompt.open(
+      link ? `How should ${name(a)} → ${name(b)} change?` : `Connect ${name(a)} → ${name(b)}`,
+      this.connectAnchor(a, b),
+      {
+        chips: this.options.describeEmbed?.(a) ?? [],
+        placeholder: `How should ${name(b)} use it? Click an output above, or press ↩ to let Claude decide`,
+        action: link ? "Ask" : "Connect",
+      },
+    );
+    this.requestRender();
+  }
+
+  /** Where the connect prompt goes: around the middle of the wire, in view coordinates. */
+  private connectAnchor(a: EmbedItem, b: EmbedItem): Rect {
+    const mid = this.viewport.toView(pointOnWire(wireCurve(embedBounds(a), embedBounds(b)), 0.5));
+    return { x: mid.x - 1, y: mid.y - 1, w: 2, h: 2 };
+  }
+
+  /**
+   * Asks the host (and so, Claude) to connect two embeds: the answer becomes a link between them,
+   * plus whatever it changes in the cards, in one undo step. The wire shows marching ants meanwhile.
+   */
+  async connect(from: string, to: string, prompt: string, link: string | null = null): Promise<boolean> {
+    const connect = this.options.connect;
+    const a = this.drawing.embeds.find((e) => e.id === from), b = this.drawing.embeds.find((e) => e.id === to);
+    if (!connect || !a || !b || a === b) return false;
+    const existing = link ? (this.drawing.links.find((l) => l.id === link) ?? null) : null;
+    this.selectedLink = null;
+    const ids = new Set([from, to]);
+    const applied = await this.runPending(ids, prompt || "Connecting…", async (signal) => {
+      const board = this.boardPicture();
+      const context = await renderPNG(board.drawing, Theme.light, board.scale, 32, [embedBounds(a), embedBounds(b)]);
+      if (!context) return null;
+      const result = await connect({ from: a, to: b, link: existing, prompt, context: await base64(context), signal });
+      if (signal.aborted) return null;
+      return () => {
+        if (result.kind === "none") {
+          if (result.message) this.toast.show(result.message);
+          return;
+        }
+        if (!this.drawing.embeds.some((e) => e.id === from) || !this.drawing.embeds.some((e) => e.id === to)) {
+          this.toast.show("A card was removed while Claude was connecting it.");
+          return;
+        }
+        let drawing: Drawing;
+        let id: string;
+        const current = existing && this.drawing.links.find((l) => l.id === existing.id);
+        if (current) {
+          drawing = updatingLink(this.drawing, current.id, { label: result.label, data: result.data });
+          id = current.id;
+        } else {
+          const made = linking(this.drawing, from, to, { label: result.label, data: result.data });
+          if (!made) return;
+          ({ drawing, id } = made);
+        }
+        drawing = withUpdates(drawing, result.updates ?? []);
+        this.commit(drawing, existing ? "Change Connection" : "Connect");
+        if (this.tools.tool === "select") this.selectedLink = id;
+      };
+    }, "Couldn't connect them.", { from, to });
+    if (applied) this.askPrompt.forget();
+    else this.askPrompt.remember(prompt);
+    return applied;
+  }
+
+  /** Removes a link, with whatever the host changes to undo the connection, in one undo step. */
+  async deleteLink(id: string): Promise<void> {
+    const link = this.drawing.links.find((l) => l.id === id);
+    if (!link) return;
+    if (this.selectedLink === id) this.selectedLink = null;
+    const disconnect = this.options.disconnect;
+    if (!disconnect) {
+      this.commit(removing(this.drawing, new Set([id])), "Disconnect");
+      return;
+    }
+    await this.runPending(new Set([link.from, link.to]), "Disconnecting…", async (signal) => {
+      const updates = await disconnect(link, signal);
+      return () => {
+        if (!this.drawing.links.some((l) => l.id === id)) return;
+        this.commit(withUpdates(removing(this.drawing, new Set([id])), updates), "Disconnect");
+      };
+    }, "Couldn't disconnect them.", { from: link.from, to: link.to });
+  }
+
+  /** The whole board for Claude, and a scale that keeps the picture about 1600 px on its long side. */
+  private boardPicture(): { drawing: Drawing; scale: number } {
+    const drawing = { ...emptyDrawing("plain"), strokes: this.drawing.strokes, math: this.drawing.math, embeds: this.drawing.embeds, links: this.drawing.links };
+    const all = contentBounds(drawing) ?? { x: 0, y: 0, w: 1, h: 1 };
+    return { drawing, scale: Math.min(1.5, Math.max(0.25, 1600 / Math.max(all.w, all.h, 1))) };
+  }
+
+  /** Opens the Ask prompt for the selection. Needs an `ask` option. */
+  openAsk(): void {
+    const link = this.getSelectedLink();
+    if (link) return this.openConnect(link.from, link.to, link.id);
+    if (!this.options.ask || this.selection.size === 0) return;
+    const bounds = this.selectionBounds;
+    if (!bounds) return;
+    const embeds = this.selectedEmbeds;
+    // One thing is replaced at a time: handwriting becomes a card, or a card changes. The rest of
+    // the board goes along as context, so arrows from other cards don't need selecting.
+    if (embeds.length > 1) {
+      this.toast.show("Select one card to change, or some handwriting to turn into a card. Claude sees the rest of the board.");
+      return;
+    }
+    const label = embeds.length === 1 ? `How should “${embeds[0].title || embeds[0].ref}” change?` : "What should this become?";
+    this.menu.close();
+    this.closeEditor();
+    this.askPrompt.open(label, this.viewport.rectToView(bounds));
+    this.requestRender();
+  }
+
+  private closeAsk(): void {
+    this.connecting = null;
+    if (!this.askPrompt.isOpen) return;
+    this.askPrompt.close();
+    this.root.focus({ preventScroll: true });
+    this.requestRender();
+  }
+
+  /**
+   * Asks the host (and so, Claude) to turn the selection into an embed, or to change the selected
+   * embed. The selection shows marching ants meanwhile; the board stays usable.
+   */
+  async ask(prompt: string): Promise<void> {
+    const ask = this.options.ask;
+    if (!ask) {
+      this.toast.show("Asking Claude needs a host that can run it.");
+      return;
+    }
+    const ids = new Set(this.selection);
+    if (ids.size === 0) return;
+    const frag = fragmentOf(this.drawing, ids);
+    if (frag.embeds.length > 1) return;
+    const bounds = boundsOfIDs(this.drawing, ids)!;
+    const ink = contentBounds({ strokes: frag.strokes, math: frag.math }) ?? bounds;
+    // Changing one card keeps its size; anything new is sized like the handwriting.
+    const card = frag.embeds.length === 1 ? frag.embeds[0] : null;
+    const size = card
+      ? { w: Math.round(card.size.w), h: Math.round(card.size.h - EMBED_HEADER) }
+      : { w: Math.round(Math.min(960, Math.max(320, ink.w))), h: Math.round(Math.min(800, Math.max(200, ink.h))) };
+    const applied = await this.runPending(ids, prompt || "Reading the sketch…", async (signal) => {
+      const scale = Math.min(2, Math.max(0.5, 1600 / Math.max(bounds.w, bounds.h, 1)));
+      const png = await renderPNG({ ...emptyDrawing("plain"), ...frag }, Theme.light, scale, 24);
+      if (!png) return null;
+      // The whole board, the selection outlined: what's around it (an arrow from a card, say).
+      const board = this.boardPicture();
+      const context = await renderPNG(board.drawing, Theme.light, board.scale, 32, bounds);
+      if (!context) return null;
+      const result = await ask({
+        prompt, png: await base64(png), context: await base64(context), arrows: arrowLinks(this.drawing, ids), bounds, size,
+        strokes: frag.strokes, math: frag.math, embeds: frag.embeds, signal,
+      });
+      if (signal.aborted) return null;
+      return () => {
+        const strokeIDs = new Set(frag.strokes.map((s) => s.id));
+        const updates = result.kind === "none" ? [] : result.updates ?? [];
+        switch (result.kind) {
+          case "none":
+            if (result.message) this.toast.show(result.message);
+            return;
+          case "insert": {
+            // A new card goes where the handwriting was; with no handwriting, next to the selection.
+            const origin = frag.strokes.length > 0 || frag.math.length > 0 ? { x: ink.x, y: ink.y } : { x: bounds.x + bounds.w + 32, y: bounds.y };
+            const { drawing, id } = embedding(this.drawing, strokeIDs, origin, size, {
+              ref: result.ref, title: result.title, data: result.data,
+            });
+            if (this.tools.tool === "select") this.selection = new Set([id]);
+            this.commit(withUpdates(drawing, updates), "Ask Claude");
+            return;
+          }
+          case "update": {
+            if (!this.drawing.embeds.some((e) => e.id === result.id)) {
+              this.toast.show("That item was removed while Claude was working on it.");
+              return;
+            }
+            const patch: Partial<EmbedContent> = {};
+            if (result.ref !== undefined) patch.ref = result.ref;
+            if (result.title !== undefined) patch.title = result.title;
+            if (result.data !== undefined) patch.data = result.data;
+            if (this.tools.tool === "select") this.selection = new Set([result.id]);
+            this.commit(withUpdates(refiningEmbed(this.drawing, result.id, strokeIDs, patch), updates), "Refine with Claude");
+            return;
+          }
+        }
+      };
+    });
+    // A prompt that didn't get through is offered again; one that did isn't.
+    if (applied) this.askPrompt.forget();
+    else this.askPrompt.remember(prompt);
+  }
+
+  /** Cancels the most recent request still waiting on Claude. Returns whether there was one. */
+  cancelPending(): boolean {
+    const last = [...this.pending.entries()].reverse().find(([, p]) => p.abort);
+    if (!last) return false;
+    last[1].abort!.abort();
+    this.pending.delete(last[0]);
+    this.toast.show("Cancelled.", 1500);
+    this.requestRender();
+    return true;
+  }
+
   // MARK: Math
 
   private get selectedStrokeIDs(): Set<string> {
@@ -297,7 +780,11 @@ export class Sketcher {
     return this.drawing.math.filter((m) => this.selection.has(m.id));
   }
 
-  /** Whether Convert to LaTeX is waiting on Claude. */
+  private get selectedEmbeds(): EmbedItem[] {
+    return this.drawing.embeds.filter((e) => this.selection.has(e.id));
+  }
+
+  /** Whether anything (Convert to LaTeX, Ask) is waiting on Claude. */
   get isConverting(): boolean {
     return this.pending.size > 0;
   }
@@ -306,38 +793,66 @@ export class Sketcher {
   async convertToLatex(): Promise<void> {
     const ids = this.selectedStrokeIDs;
     if (ids.size === 0) return;
-    if ([...this.pending.values()].some((p) => [...ids].some((id) => p.has(id)))) return;
     const recognize = this.options.recognize;
     if (!recognize) {
       this.toast.show(new RecognizerError("unavailable").message);
       return;
     }
     const strokes = this.drawing.strokes.filter((s) => ids.has(s.id));
-    const content = contentBounds({ strokes, math: [] })!;
-    // Plain light paper, about 1600 px on the long side.
-    const scale = Math.min(2, Math.max(0.5, 1600 / Math.max(content.w, content.h, 1)));
-    const png = await renderPNG({ ...emptyDrawing("plain"), strokes }, Theme.light, scale, 24);
-    if (!png) return;
+    await this.runPending(ids, null, async () => {
+      const content = contentBounds({ strokes, math: [] })!;
+      // Plain light paper, about 1600 px on the long side.
+      const scale = Math.min(2, Math.max(0.5, 1600 / Math.max(content.w, content.h, 1)));
+      const png = await renderPNG({ ...emptyDrawing("plain"), strokes }, Theme.light, scale, 24);
+      if (!png) return null;
+      const latex = await recognizeLatex(await base64(png), recognize, isValidLatex);
+      return () => {
+        const { fontSize, frame } = fitMath(latex, boundsOfIDs(this.drawing, ids)!);
+        const result = converting(this.drawing, ids, latex, fontSize, frame);
+        if (!result) return;
+        if (this.tools.tool === "select") this.selection = new Set([result.id]);
+        this.commit(result.drawing, "Convert to LaTeX");
+      };
+    }, "Couldn't convert to LaTeX.");
+  }
 
+  /**
+   * Runs a request to Claude about some items: they get marching ants and can't be sent again
+   * until it's done. `work` returns how to apply the answer, which only happens if every stroke
+   * involved is still there. Returns whether it was applied.
+   */
+  private async runPending(
+    ids: Set<string>, label: string | null, work: (signal: AbortSignal) => Promise<(() => void) | null>,
+    failure = "Couldn't ask Claude.", wire?: { from: string; to: string },
+  ): Promise<boolean> {
+    if ([...this.pending.values()].some((p) => [...ids].some((id) => p.ids.has(id)))) {
+      if (wire) this.toast.show("Claude is still working on one of these cards.");
+      return false;
+    }
+    const strokeIDs = new Set(this.drawing.strokes.filter((s) => ids.has(s.id)).map((s) => s.id));
     const key = newID();
-    this.pending.set(key, ids);
+    const abort = label === null ? null : new AbortController();
+    this.pending.set(key, { ids, label, abort, wire });
     this.selection.clear();
     this.animatePending();
     this.toolsChanged();
+    const signal = abort?.signal ?? new AbortController().signal;
+    // Stop waiting as soon as it's cancelled, whether or not the host listens to the signal.
+    const cancelled = new Promise<null>((resolve) => signal.addEventListener("abort", () => resolve(null), { once: true }));
     try {
-      const latex = await recognizeLatex(await base64(png), recognize, isValidLatex);
+      const apply = await Promise.race([work(signal), cancelled]);
+      if (!apply || signal.aborted) return false;
       // Erased while Claude was reading it: leave the rest alone.
-      if (this.drawing.strokes.filter((s) => ids.has(s.id)).length !== ids.size) {
-        this.toast.show("Some of the handwriting was erased while Claude read it, so nothing was converted.");
-        return;
+      if (this.drawing.strokes.filter((s) => strokeIDs.has(s.id)).length !== strokeIDs.size) {
+        this.toast.show("Some of the handwriting was erased while Claude read it, so nothing changed.");
+        return false;
       }
-      const { fontSize, frame } = fitMath(latex, boundsOfIDs(this.drawing, ids)!);
-      const result = converting(this.drawing, ids, latex, fontSize, frame);
-      if (!result) return;
-      if (this.tools.tool === "select") this.selection = new Set([result.id]);
-      this.commit(result.drawing, "Convert to LaTeX");
+      apply();
+      return true;
     } catch (error) {
-      this.toast.show(`Couldn't convert to LaTeX. ${error instanceof Error ? error.message : String(error)}`.trim());
+      if (abort?.signal.aborted) return false;
+      this.toast.show(`${failure} ${error instanceof Error ? error.message : String(error)}`.trim());
+      return false;
     } finally {
       this.pending.delete(key);
       this.requestRender();
@@ -369,12 +884,18 @@ export class Sketcher {
     this.root.focus({ preventScroll: true });
   }
 
-  /** Puts converted math back as the handwriting it came from. */
+  /** Puts converted math and embeds back as the handwriting they came from. */
   revertToInk(): void {
     let drawing = this.drawing;
     const restored = new Set<string>();
     for (const item of this.selectedMath) {
       const r = revertingToInk(drawing, item.id);
+      if (!r) continue;
+      drawing = r.drawing;
+      for (const id of r.ids) restored.add(id);
+    }
+    for (const item of this.selectedEmbeds) {
+      const r = revertingEmbedToInk(drawing, item.id);
       if (!r) continue;
       drawing = r.drawing;
       for (const id of r.ids) restored.add(id);
@@ -406,6 +927,8 @@ export class Sketcher {
   destroy(): void {
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.pendingFrame);
+    for (const p of this.pending.values()) p.abort?.abort();
+    this.embeds.destroy();
     for (const cleanup of this.cleanups) cleanup();
     this.root.remove();
   }
@@ -422,6 +945,13 @@ export class Sketcher {
 
   private get visibleMath(): MathItem[] {
     return this.showsMath ? this.drawing.math : [];
+  }
+
+  /** Everything the lasso, Select All and the eraser can reach. Embeds are always shown. */
+  private get selectableIDs(): Set<string> {
+    return new Set([
+      ...this.visibleStrokes.map((s) => s.id), ...this.visibleMath.map((m) => m.id), ...this.drawing.embeds.map((e) => e.id),
+    ]);
   }
 
   private get selectionBounds(): Rect | null {
@@ -463,14 +993,16 @@ export class Sketcher {
 
   /** Hidden or deleted things can't stay selected. */
   private pruneSelection(): void {
+    if (this.selectedLink && !this.drawing.links.some((l) => l.id === this.selectedLink)) this.selectedLink = null;
     if (this.selection.size === 0) return;
-    const available = new Set([...this.visibleStrokes.map((s) => s.id), ...this.visibleMath.map((m) => m.id)]);
+    const available = this.selectableIDs;
     for (const id of this.selection) if (!available.has(id)) this.selection.delete(id);
   }
 
   /** Refreshes everything that depends on tools, theme or selection. */
   private toolsChanged(): void {
     this.root.classList.toggle("sk-dark", this.theme.isDark);
+    this.root.dataset.tool = this.tools.tool;
     this.palette.update({
       tool: this.tools.tool,
       widthIndex: this.tools.widthIndex,
@@ -497,7 +1029,12 @@ export class Sketcher {
     on(this.canvas, "pointerup", (e) => this.pointerUp(e));
     on(this.canvas, "pointercancel", (e) => this.pointerCancel(e));
     on(this.canvas, "pointerleave", () => {
-      if (!this.gesture) this.hover = null;
+      if (this.gesture) return;
+      this.hover = null;
+      if (this.hoveredCard || this.hoveredLink) {
+        this.hoveredCard = this.hoveredLink = null;
+        this.requestRender();
+      }
     });
     on(this.canvas, "wheel", (e) => this.wheel(e), { passive: false });
     on(this.canvas, "contextmenu", (e) => this.contextMenu(e));
@@ -555,6 +1092,8 @@ export class Sketcher {
   private pointerDown(e: PointerEvent): void {
     this.menu.close();
     this.closeEditor();
+    this.closeAsk();
+    this.embeds.deactivate();
     this.root.focus({ preventScroll: true });
     const v = this.viewPoint(e);
     this.hover = v;
@@ -609,6 +1148,15 @@ export class Sketcher {
         this.gesture = { kind: "erase", pointerId: e.pointerId, last: p };
         this.erase(p, p);
         break;
+      case "connect": {
+        const card = embedAt(p, this.drawing.embeds, 4 / this.viewport.scale);
+        if (!card) {
+          this.toast.show("Start the wire on a card, and drop it on another.", 2500);
+          break;
+        }
+        this.gesture = { kind: "connect", pointerId: e.pointerId, from: card.id, to: null, point: p };
+        break;
+      }
       case "select": {
         const now = performance.now();
         const double = !!this.lastDown && now - this.lastDown.time < DOUBLE_CLICK_MS && distance(this.lastDown.p, v) < 5;
@@ -637,6 +1185,7 @@ export class Sketcher {
       }
     }
     if (!g) {
+      this.updateHover(this.viewport.toCanvas(v));
       this.updateCursor();
       return;
     }
@@ -680,6 +1229,12 @@ export class Sketcher {
         case "move":
           g.offset = { x: p.x - g.anchor.x, y: p.y - g.anchor.y };
           break;
+        case "connect": {
+          g.point = p;
+          const card = embedAt(p, this.drawing.embeds, 4 / this.viewport.scale);
+          g.to = card && card.id !== g.from ? card.id : null;
+          break;
+        }
       }
     }
     this.requestRender();
@@ -724,6 +1279,7 @@ export class Sketcher {
           this.selection = new Set([
             ...strokesInLasso(g.points, this.visibleStrokes),
             ...mathItemsInLasso(g.points, this.visibleMath),
+            ...embedsInLasso(g.points, this.drawing.embeds),
           ]);
         }
         break;
@@ -736,6 +1292,12 @@ export class Sketcher {
       case "scale":
         if (Math.abs(g.factor - 1) > 0.001) {
           this.commit(scaling(this.drawing, this.selection, g.factor, g.anchor), "Resize");
+        }
+        break;
+      case "connect":
+        if (g.to) this.openConnect(g.from, g.to);
+        else if (!embedAt(p, this.drawing.embeds, 4 / this.viewport.scale)) {
+          this.toast.show("Drop the wire on another card to connect them.", 2500);
         }
         break;
     }
@@ -770,6 +1332,139 @@ export class Sketcher {
     for (const id of mathItemsTouched(math, a, b, radius)) this.erased.add(id);
   }
 
+  // MARK: Wires
+
+  /**
+   * Every wire there is: links (checked against the host's dependencies), dependencies without a
+   * link (ghosts), connections being made, and the one being dragged. `frameOf` gives each card's
+   * frame, following a move or resize in progress.
+   */
+  private drawnWires(frameOf: (e: EmbedItem) => Rect = embedBounds): DrawnWire[] {
+    const byID = new Map(this.drawing.embeds.map((e) => [e.id, e]));
+    const byRef = new Map(this.drawing.embeds.map((e) => [e.ref, e]));
+    const making = [...this.pending.values()].flatMap((p) => (p.wire ? [p.wire] : []));
+    const isMaking = (from: string, to: string) => making.some((w) => w.from === from && w.to === to);
+    const host = this.hostWires;
+    const matched = new Set<Wire>();
+    const out: DrawnWire[] = [];
+    const add = (a: EmbedItem, b: EmbedItem, rest: Omit<DrawnWire, "curve" | "from" | "to">) =>
+      out.push({ ...rest, from: a.id, to: b.id, curve: wireCurve(frameOf(a), frameOf(b)) });
+    for (const link of this.drawing.links) {
+      const a = byID.get(link.from), b = byID.get(link.to);
+      if (!a || !b) continue;
+      const wire = host?.find((w) => w.from === a.ref && w.to === b.ref);
+      if (wire) matched.add(wire);
+      // A link made or changed since the host last reported isn't judged until it reports again.
+      const unchecked = !host || this.checkedLinks.get(link.id) !== link;
+      const state = isMaking(a.id, b.id) ? "pending" : wire || unchecked ? "linked" : "broken";
+      add(a, b, { key: link.id, label: wire?.label || link.label, state, link });
+    }
+    for (const wire of host ?? []) {
+      if (matched.has(wire)) continue;
+      const a = byRef.get(wire.from), b = byRef.get(wire.to);
+      if (!a || !b || a === b) continue;
+      add(a, b, { key: `ghost:${a.id}:${b.id}`, label: wire.label, state: isMaking(a.id, b.id) ? "pending" : "ghost", link: null });
+    }
+    const has = (from: string, to: string) => out.some((w) => w.from === from && w.to === to);
+    for (const w of making) {
+      const a = byID.get(w.from), b = byID.get(w.to);
+      if (a && b && !has(a.id, b.id)) add(a, b, { key: `making:${a.id}:${b.id}`, label: "", state: "pending", link: null });
+    }
+    const c = this.connecting;
+    if (c && !c.link) {
+      const a = byID.get(c.from), b = byID.get(c.to);
+      if (a && b && !has(a.id, b.id)) add(a, b, { key: "dragging", label: "", state: "dragging", link: null });
+    }
+    const g = this.gesture;
+    if (g?.kind === "connect") {
+      const a = byID.get(g.from), b = g.to ? byID.get(g.to) : undefined;
+      if (a) {
+        out.push({
+          key: "dragging", from: a.id, to: b?.id ?? "", label: "", state: "dragging", link: null,
+          curve: wireCurve(frameOf(a), b ? frameOf(b) : g.point),
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Wires show while they're being made, while the Connect tool is on, and otherwise only for the
+   * cards (or link) under the pointer or selected, to keep the board clean.
+   */
+  private wireVisible(w: DrawnWire): boolean {
+    if (w.state === "pending" || w.state === "dragging" || this.tools.tool === "connect") return true;
+    if (w.link && (w.link.id === this.selectedLink || w.link.id === this.hoveredLink)) return true;
+    for (const id of [this.hoveredEmbed, this.hoveredCard, ...this.selectedEmbeds.map((e) => e.id)]) {
+      if (id && (w.from === id || w.to === id)) return true;
+    }
+    return false;
+  }
+
+  /** The link wire near `p` (canvas coordinates), if any; with `visibleOnly`, only showing ones. */
+  private wireAt(p: Point, { visibleOnly = false } = {}): DrawnWire | null {
+    const wires = this.drawnWires().filter((w) => w.link && (!visibleOnly || this.wireVisible(w)));
+    if (wires.length === 0) return null;
+    return nearestWire(p, wires, 6 / this.viewport.scale, this.drawing.embeds.map(embedBounds));
+  }
+
+  /** Tracks the card and link under the pointer, whose wires show. */
+  private updateHover(p: Point): void {
+    const card = embedAt(p, this.drawing.embeds, 4 / this.viewport.scale)?.id ?? null;
+    const link = card ? null : (this.wireAt(p)?.link?.id ?? null);
+    if (card === this.hoveredCard && link === this.hoveredLink) return;
+    this.hoveredCard = card;
+    this.hoveredLink = link;
+    this.requestRender();
+  }
+
+  private drawWires(ctx: CanvasRenderingContext2D, wires: readonly DrawnWire[], px: number): void {
+    const phase = -performance.now() * 0.018;
+    const theme = this.theme;
+    for (const w of wires) {
+      if (!this.wireVisible(w)) continue;
+      const selected = !!w.link && w.link.id === this.selectedLink;
+      const hovered = !!w.link && w.link.id === this.hoveredLink;
+      const base = { px, paper: theme.paper, label: w.label || undefined };
+      switch (w.state) {
+        case "linked":
+          drawWire(ctx, w.curve, { ...base, color: ACCENT, width: (selected ? 3 : hovered ? 2.5 : 2) * px });
+          break;
+        case "ghost":
+          drawWire(ctx, w.curve, { ...base, color: { ...theme.palette[1], a: 0.8 }, width: 1.5 * px, dash: [5 * px, 4 * px] });
+          break;
+        case "broken":
+          drawWire(ctx, w.curve, {
+            ...base, color: theme.palette[3], width: (selected ? 3 : 2) * px, dash: [6 * px, 4 * px],
+            label: `${w.label ? `${w.label} · ` : ""}not connected`,
+          });
+          break;
+        case "pending":
+          drawWire(ctx, w.curve, { ...base, color: ACCENT, width: 2 * px, dash: [6 * px, 4 * px], dashOffset: phase * px });
+          break;
+        case "dragging":
+          drawWire(ctx, w.curve, { ...base, color: ACCENT, width: 2 * px, dash: [6 * px, 4 * px] });
+          break;
+      }
+    }
+    // The cards at either end of a wire being dragged.
+    const g = this.gesture;
+    if (g?.kind === "connect") {
+      ctx.save();
+      ctx.strokeStyle = css(ACCENT, 0.9);
+      ctx.lineWidth = 2 * px;
+      for (const id of [g.from, g.to]) {
+        const e = id && this.drawing.embeds.find((x) => x.id === id);
+        if (!e) continue;
+        const r = embedBounds(e);
+        ctx.beginPath();
+        ctx.roundRect(r.x, r.y, r.w, r.h, 10 * e.scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // MARK: Select tool
 
   private get resizeHandleCenter(): Point | null {
@@ -789,7 +1484,25 @@ export class Sketcher {
         return;
       }
     }
-    const hit = mathItemAt(p, this.visibleMath, slack);
+    // Wires that are showing can be picked up between the cards.
+    const wire = this.wireAt(p, { visibleOnly: true });
+    if (wire?.link) {
+      this.selection = new Set();
+      this.selectedLink = wire.link.id;
+      if (double) this.options.onLinkOpen?.(wire.link);
+      return;
+    }
+    this.selectedLink = null;
+    // Cards are on top of math. With the select tool their content takes its own clicks, so
+    // what reaches the canvas is the header (or the edge, within the slack).
+    const card = embedAt(p, this.drawing.embeds, slack);
+    if (card && double) {
+      const item = this.drawing.embeds.find((e) => e.id === card.id)!;
+      this.selection = new Set([item.id]);
+      this.options.onEmbedOpen?.(item);
+      return;
+    }
+    const hit = card?.id ?? mathItemAt(p, this.visibleMath, slack);
     if (double && hit) {
       this.editLatex(hit);
       return;
@@ -820,7 +1533,8 @@ export class Sketcher {
     if (this.selection.size === 0) return;
     const fragment = fragmentOf(this.drawing, this.selection);
     // Math on its own also goes out as LaTeX text, for pasting into papers and notebooks.
-    const text = fragment.strokes.length === 0 ? fragment.math.map((m) => m.latex).join("\n") : undefined;
+    const mathOnly = fragment.strokes.length === 0 && fragment.embeds.length === 0;
+    const text = mathOnly ? fragment.math.map((m) => m.latex).join("\n") : undefined;
     writeFragment(fragment, data, text);
     if (kind === "cut") {
       const next = removing(this.drawing, this.selection);
@@ -831,7 +1545,7 @@ export class Sketcher {
 
   private paste(data: DataTransfer | null): void {
     const fragment = readFragment(data);
-    if (!fragment || (fragment.strokes.length === 0 && fragment.math.length === 0)) return;
+    if (!fragment || (fragment.strokes.length === 0 && fragment.math.length === 0 && fragment.embeds.length === 0)) return;
     const bounds = contentBounds(fragment);
     // Paste under the pointer if it is over the canvas, else just next to the original.
     let offset = { dx: 16 / this.viewport.scale, dy: 16 / this.viewport.scale };
@@ -885,21 +1599,30 @@ export class Sketcher {
     if (e.key === "Escape") {
       if (this.menu.isOpen) this.menu.close();
       else if (this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch") this.cancelGesture();
-      else {
+      else if (this.selectedLink) {
+        this.selectedLink = null;
+        this.requestRender();
+      } else if (this.selection.size > 0) {
         this.selection.clear();
         this.requestRender();
-      }
+      } else this.cancelPending();
       return;
     }
     if (e.key === "Enter") {
-      if (this.selectedMath.length === 1 && this.selectedStrokeIDs.size === 0) {
+      if (this.selectedLink && this.options.connect) {
+        e.preventDefault();
+        this.openAsk();
+      } else if (this.selectedMath.length === 1 && this.selection.size === 1) {
         e.preventDefault();
         this.editLatex();
+      } else if (this.selectedEmbeds.length === 1 && this.options.ask) {
+        e.preventDefault();
+        this.openAsk();
       }
       return;
     }
     if (e.key === "Backspace" || e.key === "Delete") {
-      if (this.selection.size > 0) {
+      if (this.selection.size > 0 || this.selectedLink) {
         e.preventDefault();
         this.deleteSelection();
       }
@@ -915,7 +1638,7 @@ export class Sketcher {
     }
     // Shift+0 stands in for ⌘1, which browsers keep for switching tabs.
     if (e.shiftKey && e.code === "Digit0") return this.zoomToActualSize();
-    const digit = /^Digit([1-6])$/.exec(e.code);
+    const digit = /^Digit([1-4])$/.exec(e.code);
     if (digit) return this.selectSwatch(Number(digit[1]) - 1);
     switch (key) {
       case "p":
@@ -928,6 +1651,8 @@ export class Sketcher {
         return this.setTool("eraser");
       case "s":
         return this.setTool("select");
+      case "c":
+        return this.setTool("connect");
       case "[":
         this.tools.adjustWidth(-1);
         return this.toolsChanged();
@@ -978,6 +1703,10 @@ export class Sketcher {
       case "l":
         void this.convertToLatex();
         return true;
+      case "k":
+        if (!this.options.ask && !(this.selectedLink && this.options.connect)) return false;
+        this.openAsk();
+        return true;
       case "c":
       case "x":
       case "v":
@@ -1011,15 +1740,33 @@ export class Sketcher {
     this.cancelGesture();
     const v = this.viewPoint(e);
     const p = this.viewport.toCanvas(v);
-    const hit = mathItemAt(p, this.visibleMath, 4 / this.viewport.scale);
+    const wire = this.wireAt(p, { visibleOnly: true });
+    if (wire?.link) {
+      const link = wire.link;
+      this.selectLink(link.id);
+      this.menu.open(v.x, v.y, [
+        ...(this.options.connect
+          ? [{ label: "Change Connection…", shortcut: shortcut("K"), action: () => this.openConnect(link.from, link.to, link.id) }]
+          : []),
+        ...(this.options.onLinkOpen ? [{ label: "Show Code", action: () => this.options.onLinkOpen?.(link) }] : []),
+        "separator",
+        { label: "Disconnect", shortcut: "⌫", action: () => void this.deleteLink(link.id) },
+      ]);
+      this.requestRender();
+      return;
+    }
+    this.selectedLink = null;
+    const hit = embedAt(p, this.drawing.embeds, 4 / this.viewport.scale)?.id ?? mathItemAt(p, this.visibleMath, 4 / this.viewport.scale);
     if (hit && !this.selection.has(hit)) this.selection = new Set([hit]);
     const empty = isEmpty(this.drawing);
     const math = this.selectedMath;
+    const embeds = this.selectedEmbeds;
     const strokes = this.selectedStrokeIDs;
     const mathEntries: MenuEntry[] = [
+      ...(this.options.ask ? [{ label: "Ask Claude…", shortcut: shortcut("K"), action: () => this.openAsk() }] : []),
       ...(strokes.size > 0 ? [{ label: "Convert to LaTeX", shortcut: shortcut("L"), action: () => void this.convertToLatex() }] : []),
-      ...(math.length === 1 && strokes.size === 0 ? [{ label: "Edit LaTeX…", shortcut: "↩", action: () => this.editLatex() }] : []),
-      ...(math.some((m) => m.ink.length > 0) ? [{ label: "Revert to Ink", action: () => this.revertToInk() }] : []),
+      ...(math.length === 1 && this.selection.size === 1 ? [{ label: "Edit LaTeX…", shortcut: "↩", action: () => this.editLatex() }] : []),
+      ...([...math, ...embeds].some((m) => m.ink.length > 0) ? [{ label: "Revert to Ink", action: () => this.revertToInk() }] : []),
       ...(math.length > 0 ? [{ label: "Copy LaTeX", shortcut: isMac ? "⌥⌘C" : "Ctrl+Alt+C", action: () => this.copyLatex() }] : []),
     ];
     const entries: MenuEntry[] =
@@ -1068,8 +1815,10 @@ export class Sketcher {
     const dpr = window.devicePixelRatio || 1;
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(hgt * dpr) || dpr !== this.dpr) {
       this.dpr = dpr;
-      this.canvas.width = Math.round(w * dpr);
-      this.canvas.height = Math.round(hgt * dpr);
+      for (const c of [this.canvas, this.overlay]) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(hgt * dpr);
+      }
     }
     const ctx = this.ctx;
     const theme = this.theme;
@@ -1081,7 +1830,8 @@ export class Sketcher {
     drawBackground(ctx, this.drawing.background, this.viewport, theme, this.size);
 
     const vp = this.viewport;
-    ctx.setTransform(dpr * vp.scale, 0, 0, dpr * vp.scale, dpr * vp.offset.x, dpr * vp.offset.y);
+    const toCanvas = [dpr * vp.scale, 0, 0, dpr * vp.scale, dpr * vp.offset.x, dpr * vp.offset.y] as const;
+    ctx.setTransform(...toCanvas);
     const visible = vp.rectToCanvas({ x: 0, y: 0, w, h: hgt });
     const preview = this.previewTransform;
     const transforming = preview !== IDENTITY;
@@ -1098,10 +1848,57 @@ export class Sketcher {
       }
       if (overlaps(mathBounds(item))) drawMath(ctx, item, theme);
     }
-
-    // Ink layer on top, drawn in one batch so same-color highlights stay flat.
-    const items: Item[] = [];
     const px = 1 / vp.scale;
+    const ink = this.inkItems(preview, overlaps);
+    this.drawInkPass(ctx, ink, px);
+
+    // Embedded cards (DOM) cover the canvas. Ink drawn over them is drawn again above them,
+    // clipped to their frames so ink elsewhere isn't doubled up.
+    const frameOf = (e: EmbedItem) => (transforming && this.selection.has(e.id) ? applyRect(embedBounds(e), preview) : embedBounds(e));
+    this.embeds.sync(this.drawing.embeds, vp, {
+      frame: (e) => {
+        const f = frameOf(e);
+        return { x: f.x, y: f.y, scale: f.w / e.size.w };
+      },
+      selected: this.selection,
+      interactive: this.tools.tool === "select" && !this.spaceDown && this.gesture?.kind !== "pan",
+    });
+    const octx = this.octx;
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    octx.setTransform(...toCanvas);
+    const frames = this.drawing.embeds.map(frameOf).filter(overlaps);
+    if (frames.length > 0 && ink.length > 0) {
+      octx.save();
+      octx.clip(framesPath(frames));
+      this.drawInkPass(octx, ink, px);
+      octx.restore();
+    }
+
+    this.drawWires(octx, this.drawnWires(frameOf), px);
+    this.drawSelectionChrome(octx, preview, px);
+    this.drawPending(octx, px);
+    if (this.editor.isOpen) {
+      const item = this.drawing.math.find((m) => m.id === this.editor.id);
+      if (item) this.editor.position(vp.rectToView(mathBounds(item)));
+      else this.editor.close();
+    }
+    if (this.askPrompt.isOpen) {
+      const c = this.connecting;
+      const a = c && this.drawing.embeds.find((e) => e.id === c.from), b = c && this.drawing.embeds.find((e) => e.id === c.to);
+      const bounds = this.selectionBounds;
+      if (c && a && b) this.askPrompt.position(this.connectAnchor(a, b));
+      else if (!c && bounds) this.askPrompt.position(vp.rectToView(bounds));
+      else this.closeAsk();
+    }
+    this.updateSelectionBar();
+    this.updateCursor();
+  }
+
+  /** The visible ink (and the stroke being drawn), with the move/resize preview applied. */
+  private inkItems(preview: Affine, overlaps: (r: Rect | null) => boolean): (Item & { selected: boolean })[] {
+    const transforming = preview !== IDENTITY;
+    const items: (Item & { selected: boolean })[] = [];
     for (const stroke of this.visibleStrokes) {
       if (this.erased.has(stroke.id)) continue;
       const selected = this.selection.has(stroke.id);
@@ -1113,31 +1910,26 @@ export class Sketcher {
         item = { stroke: { ...stroke, width: stroke.width * preview.s }, path };
         bounds = bounds && applyRect(bounds, preview);
       }
-      if (!overlaps(bounds)) continue;
-      if (selected) {
-        ctx.save();
-        ctx.strokeStyle = css(ACCENT, 0.28);
-        ctx.lineWidth = item.stroke.width + 7 * px;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.stroke(item.path);
-        ctx.restore();
-      }
-      items.push(item);
+      if (overlaps(bounds)) items.push({ ...item, selected });
     }
     const g = this.gesture;
-    if (g?.kind === "stroke") items.push({ stroke: g.stroke, path: smoothPath(g.stroke.points, new Path2D()) });
-    drawInk(ctx, items, theme);
+    if (g?.kind === "stroke") items.push({ stroke: g.stroke, path: smoothPath(g.stroke.points, new Path2D()), selected: false });
+    return items;
+  }
 
-    this.drawSelectionChrome(ctx, preview, px);
-    this.drawPending(ctx, px);
-    if (this.editor.isOpen) {
-      const item = this.drawing.math.find((m) => m.id === this.editor.id);
-      if (item) this.editor.position(vp.rectToView(mathBounds(item)));
-      else this.editor.close();
+  /** The ink layer: selection halos, then the ink in one batch so same-color highlights stay flat. */
+  private drawInkPass(ctx: CanvasRenderingContext2D, items: readonly (Item & { selected: boolean })[], px: number): void {
+    for (const item of items) {
+      if (!item.selected) continue;
+      ctx.save();
+      ctx.strokeStyle = css(ACCENT, 0.28);
+      ctx.lineWidth = item.stroke.width + 7 * px;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.stroke(item.path);
+      ctx.restore();
     }
-    this.updateSelectionBar();
-    this.updateCursor();
+    drawInk(ctx, items, this.theme);
   }
 
   private drawSelectionChrome(ctx: CanvasRenderingContext2D, preview: Affine, px: number): void {
@@ -1165,12 +1957,21 @@ export class Sketcher {
     ctx.lineWidth = px;
     ctx.setLineDash([4 * px, 3 * px]);
     ctx.stroke();
-    // Math items show their own box so a single item reads as "an object".
+    // Math items show their own box so a single item reads as "an object"; cards get an outline.
     ctx.fillStyle = css(ACCENT, 0.07);
     for (const m of this.drawing.math) {
       if (!this.selection.has(m.id)) continue;
       const r = applyRect(mathBounds(m), preview);
       ctx.fillRect(r.x, r.y, r.w, r.h);
+    }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = css(ACCENT, 0.9);
+    ctx.lineWidth = 2 * px;
+    for (const e of this.selectedEmbeds) {
+      const r = applyRect(embedBounds(e), preview);
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.w, r.h, 10 * (r.w / e.size.w));
+      ctx.stroke();
     }
     ctx.restore();
     if (this.tools.tool === "select") {
@@ -1187,10 +1988,25 @@ export class Sketcher {
     }
   }
 
-  /** Selections waiting on Claude get a marching outline. */
+  /** Selections waiting on Claude get a marching outline, and what was asked underneath. */
   private drawPending(ctx: CanvasRenderingContext2D, px: number): void {
     const phase = -performance.now() * 0.018;
-    for (const ids of this.pending.values()) {
+    for (const { ids, label, wire } of this.pending.values()) {
+      if (wire) {
+        // The wire has the ants; say what was asked by its middle.
+        const a = this.drawing.embeds.find((e) => e.id === wire.from), b = this.drawing.embeds.find((e) => e.id === wire.to);
+        if (!a || !b || !label) continue;
+        const mid = pointOnWire(wireCurve(embedBounds(a), embedBounds(b)), 0.5);
+        const text = label.length > 80 ? `${label.slice(0, 79)}…` : label;
+        ctx.save();
+        ctx.font = `500 ${12 * px}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+        ctx.fillStyle = css(ACCENT);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(`✦ ${text}`, mid.x, mid.y + 14 * px);
+        ctx.restore();
+        continue;
+      }
       const bounds = boundsOfIDs(this.drawing, ids);
       if (!bounds) continue;
       const r = outset(bounds, 8 * px);
@@ -1204,22 +2020,34 @@ export class Sketcher {
       ctx.setLineDash([6 * px, 4 * px]);
       ctx.lineDashOffset = phase * px;
       ctx.stroke();
+      if (label) {
+        const text = label.length > 80 ? `${label.slice(0, 79)}…` : label;
+        ctx.font = `500 ${12 * px}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+        ctx.fillStyle = css(ACCENT);
+        ctx.textBaseline = "top";
+        ctx.fillText(`✦ ${text}`, r.x, r.y + r.h + 6 * px);
+      }
       ctx.restore();
     }
   }
 
   private updateSelectionBar(): void {
+    const link = this.getSelectedLink();
+    if (link) return this.updateLinkBar(link);
     const math = this.selectedMath;
+    const embeds = this.selectedEmbeds;
     const strokes = this.selectedStrokeIDs;
     this.selectionBar.update({
+      canAsk: !!this.options.ask,
       canConvert: strokes.size > 0,
-      canEdit: math.length === 1 && strokes.size === 0,
-      canRevert: math.some((m) => m.ink.length > 0),
+      canEdit: math.length === 1 && this.selection.size === 1,
+      canRevert: [...math, ...embeds].some((m) => m.ink.length > 0),
       canCopyLatex: math.length > 0,
     });
     const bar = this.selectionBar.el;
     const bounds = this.selectionBounds;
-    const busy = (!!this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch") || this.editor.isOpen;
+    const busy =
+      (!!this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch") || this.editor.isOpen || this.askPrompt.isOpen;
     if (!bounds || busy) {
       bar.hidden = true;
       return;
@@ -1234,6 +2062,23 @@ export class Sketcher {
     y = Math.max(8, Math.min(this.size.h - bh - 8, y));
     bar.style.left = `${x}px`;
     bar.style.top = `${y}px`;
+  }
+
+  /** A selected link gets Ask (change the connection) and Delete (disconnect), by its middle. */
+  private updateLinkBar(link: LinkItem): void {
+    this.selectionBar.update({ canAsk: !!this.options.connect, canConvert: false, canEdit: false, canRevert: false, canCopyLatex: false });
+    const bar = this.selectionBar.el;
+    const a = this.drawing.embeds.find((e) => e.id === link.from), b = this.drawing.embeds.find((e) => e.id === link.to);
+    const busy = (!!this.gesture && this.gesture.kind !== "pan" && this.gesture.kind !== "pinch") || this.askPrompt.isOpen;
+    if (!a || !b || busy) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const mid = this.viewport.toView(pointOnWire(wireCurve(embedBounds(a), embedBounds(b)), 0.5));
+    const bw = bar.offsetWidth, bh = bar.offsetHeight;
+    bar.style.left = `${Math.max(8, Math.min(this.size.w - bw - 8, mid.x - bw / 2))}px`;
+    bar.style.top = `${Math.max(8, Math.min(this.size.h - bh - 8, mid.y - bh - 22))}px`;
   }
 
   private updateCursor(): void {
@@ -1258,9 +2103,14 @@ export class Sketcher {
           this.tools.tool === "marker" ? css(color, this.theme.markerAlpha) : css(color),
         );
       }
+      case "connect":
+        if (g?.kind === "connect") return g.to ? "alias" : "crosshair";
+        return this.hover && embedAt(this.viewport.toCanvas(this.hover), this.drawing.embeds, 4 / this.viewport.scale) ? "alias" : "crosshair";
       case "select": {
         const handle = this.resizeHandleCenter;
         if (handle && this.hover && distance(this.hover, handle) <= RESIZE_HANDLE_RADIUS + 6) return "nwse-resize";
+        if (this.hoveredLink) return "pointer";
+        if (this.hover && embedAt(this.viewport.toCanvas(this.hover), this.drawing.embeds, 4 / this.viewport.scale)) return "grab";
         return "crosshair";
       }
     }
@@ -1285,6 +2135,11 @@ function circleCursor(diameter: number, fill: string | null): string {
     cursorCache.set(key, cursor);
   }
   return cursor;
+}
+
+/** Applies side updates to the embeds still on the board. */
+function withUpdates(d: Drawing, updates: readonly AskSideUpdate[]): Drawing {
+  return updates.reduce((acc, u) => (acc.embeds.some((e) => e.id === u.id) ? updatingEmbed(acc, u.id, { data: u.data }) : acc), d);
 }
 
 /** Mounts a sketcher into `el`. */
