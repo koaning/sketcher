@@ -67,7 +67,7 @@
   border-radius: 50%;
   background: #bbb;
 }
-.sketcher-dot[data-state="running"] {
+.sketcher-dot[data-state="ready"] {
   background: #3bb273;
 }
 .sketcher-dot[data-state="starting"] {

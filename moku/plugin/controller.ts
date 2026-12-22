@@ -6,10 +6,12 @@
  *
  * @module
  */
-import { Effect, Predicate } from "effect";
-import { AsyncResult } from "effect/reactivity";
+
 import type * as Notebook from "@moku/core/Notebook";
 import type * as Document from "@moku/editor/Document";
+import { Effect, Predicate } from "effect";
+import { AsyncResult } from "effect/reactivity";
+
 import * as Ask from "./ask.ts";
 import * as Board from "./board.ts";
 import * as Debug from "./debug.ts";

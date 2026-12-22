@@ -7,17 +7,10 @@
  * @module
  */
 import { Plugin } from "@moku/plugin";
-import { DrawingView } from "./DrawingView.tsx";
-import "./style.css";
 
-// Open notebooks in Drawing unless someone picked another view in the launcher before.
-try {
-  if (localStorage.getItem("moku:open-with") === null) {
-    localStorage.setItem("moku:open-with", "sketcher/board");
-  }
-} catch {
-  // Without storage the launcher just starts with its own default.
-}
+import { DrawingView } from "./DrawingView.tsx";
+
+import "./style.css";
 
 export default Plugin.define({
   id: "sketcher",

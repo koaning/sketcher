@@ -1,5 +1,7 @@
-import { CellOutputs } from "@moku/outputs";
 import type * as Notebook from "@moku/core/Notebook";
+import { hasContent } from "@moku/core/Outputs";
+import { CellOutputs } from "@moku/outputs";
+
 import * as Outputs from "../notebook/outputs.ts";
 
 export interface EmbedCardProps {
@@ -38,9 +40,9 @@ export function EmbedCard(props: EmbedCardProps) {
   }
   const outputs = Outputs.forCell(state, selection, cellId);
   const current = selection.current.get(cellId);
-  const busy = current !== undefined && current.status !== "completed";
-  const error = outputs.outcome?.kind === "error" ? outputs.outcome.error : null;
-  const empty = !Outputs.hasContent(outputs);
+  const busy = current !== undefined && current.state.status !== "completed";
+  const error = outputs.outcome?.kind === "failed" ? outputs.outcome.error : null;
+  const empty = !hasContent(outputs);
   return (
     <div className="sketcher-card" data-busy={busy || undefined}>
       {props.showCode && props.code !== null && (
@@ -48,11 +50,11 @@ export function EmbedCard(props: EmbedCardProps) {
       )}
       {busy && empty ? (
         <p className="sketcher-card-note">
-          {current?.status === "queued" ? "Queued…" : "Running…"}
+          {current?.state.status === "queued" ? "Queued…" : "Running…"}
         </p>
       ) : empty && !error ? (
         <p className="sketcher-card-note">
-          {state.runtime?.status === "running" ? "No output." : "Not run yet."}
+          {state.runtime?.state.status === "ready" ? "No output." : "Not run yet."}
         </p>
       ) : (
         <CellOutputs {...outputs} />

@@ -1,4 +1,5 @@
 import * as Vitest from "vite-plus/test";
+
 import { dataflow } from "../../src/plugins/sketcher/wires.ts";
 
 const cell = (name: string, defs: string[], refs: string[] = []) => ({

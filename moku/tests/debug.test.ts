@@ -1,4 +1,5 @@
 import * as Vitest from "vite-plus/test";
+
 import { AUTO_ATTEMPTS, autoTargets } from "../../src/plugins/sketcher/debug.ts";
 
 const failure = (

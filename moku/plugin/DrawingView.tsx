@@ -1,18 +1,19 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import * as Outputs from "@moku/outputs";
+import type { ViewProps } from "@moku/plugin";
 import { AsyncResult } from "effect/reactivity";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
-import * as Outputs from "@moku/outputs";
-import type { ViewProps } from "@moku/plugin";
+
 import { empty } from "../empty.ts";
-import * as Model from "../notebook/model.ts";
 import * as Theme from "../notebook/appearance/theme.ts";
+import * as Model from "../notebook/model.ts";
 import * as CellOutputs from "../notebook/outputs.ts";
 import { useDraftNavigationGuard } from "../notebook/useDraftNavigationGuard.ts";
 import { CELL_NAME as BOARD_CELL } from "./board.ts";
+import { type Card, Controller, type SaveState } from "./controller.ts";
 import type { DebugRun, DebugState } from "./debug.ts";
 import { EmbedCard } from "./EmbedCard.tsx";
-import { type Card, Controller, type SaveState } from "./controller.ts";
 import { helpersOf } from "./reconcile.ts";
 import type { LinkItem } from "./sketcher.ts";
 
@@ -115,7 +116,7 @@ function Board({
   const cellsByName = new Map(
     [...(draft.document?.cells.values() ?? [])].map((c) => [c.name, c]),
   );
-  const runtime = state.runtime?.status ?? "stopped";
+  const runtime = state.runtime?.state.status ?? "stopped";
   const error = save.kind === "error" ? save.message : problem;
 
   // Cells failing now (cards' and helpers' alike), for the Debug agent.
@@ -123,8 +124,8 @@ function Board({
     if (cell.name === BOARD_CELL || cell.code === null) return [];
     const outputs = CellOutputs.forCell(state, selection, cell.id);
     const current = selection.current.get(cell.id);
-    const busy = current !== undefined && current.status !== "completed";
-    if (busy || outputs.outcome?.kind !== "error") return [];
+    const busy = current !== undefined && current.state.status !== "completed";
+    if (busy || outputs.outcome?.kind !== "failed") return [];
     const e = outputs.outcome.error;
     return [
       {
@@ -156,7 +157,7 @@ function Board({
           data-state={runtime}
           title={`Runtime ${runtime}`}
         />
-        <span>{runtime === "running" ? "Kernel ready" : `Kernel ${runtime}`}</span>
+        <span>{runtime === "ready" ? "Kernel ready" : `Kernel ${runtime}`}</span>
         <span className="sketcher-sep" />
         <span>
           {save.kind === "saving"

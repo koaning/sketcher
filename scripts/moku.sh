@@ -16,7 +16,7 @@ set -eu
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
 MOKU_REPO=https://github.com/marimo-team/moku.git
-MOKU_REV=4aeda97060a8e4fe9136059eb1efd6d4840b8555
+MOKU_REV=afb9308ace25e425427341cd04266d035ee1636e
 CMD=${1:-dev}
 MOKU=${MOKU_DIR:-$REPO/.moku}
 # Everything runs on Python 3.14: moku's setup, the marimo server, and (through drawing.py's
@@ -34,10 +34,11 @@ prepare() {
   need bun "Install it with: curl -fsSL https://bun.sh/install | bash"
   need uv "Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
   need npm "Install Node.js from https://nodejs.org"
+  need pnpm "moku builds marimo's frontend with it. Install it with: npm install -g pnpm"
   command -v claude >/dev/null 2>&1 || echo "Note: Ask needs Claude Code (https://claude.com/claude-code), logged in." >&2
 
   if [ ! -d "$MOKU/.git" ]; then
-    echo "Fetching moku into $MOKU…"
+    echo "Fetching moku into ${MOKU}…"
     mkdir -p "$MOKU"
     git -C "$MOKU" init -q
     git -C "$MOKU" remote add origin "$MOKU_REPO"
@@ -49,11 +50,16 @@ prepare() {
     echo "Setting up moku (first time only, a few minutes)…"
     (cd "$MOKU" && bun setup)
   fi
-  # moku runs notebooks offline: make sure the demo's packages are in uv's cache.
+  # moku runs its marimo server and the notebooks offline: make sure uv's cache has what the
+  # server needs (the marimo checkout moku prepared, with its lsp extra) and the demo's packages.
+  MARIMO=$(cd "$MOKU" && bun -e 'import { checkout } from "./scripts/marimo.ts"; console.log(checkout)')
   WITH=""
   for p in $(bun "$REPO/moku/scripts/link.ts" packages "$MOKU"); do WITH="$WITH --with $p"; done
   # shellcheck disable=SC2086
-  uv run --no-project $WITH python -c "" >/dev/null 2>&1 || echo "Note: couldn't cache the demo's packages (offline?)." >&2
+  if ! ERR=$(uv run --no-project --with-editable "$MARIMO[lsp]" $WITH python -c "" 2>&1 >/dev/null); then
+    echo "Note: couldn't cache moku's Python packages, so it may not start:" >&2
+    printf '%s\n' "$ERR" | tail -n 3 >&2
+  fi
 }
 
 open_url() {
@@ -79,7 +85,7 @@ case "$CMD" in
             if [ -z "$opened" ]; then
               opened=1
               open_url "$(printf '%s' "$line" | grep -o 'http://[^ ]*#key=[0-9a-f]*')"
-              printf '\n  Drawing is ready: click drawing.py in the browser. Ctrl+C stops it.\n\n'
+              printf '\n  Drawing is ready: in the browser, click the ↗ next to drawing.py and pick Drawing. Ctrl+C stops it.\n\n'
             fi
             ;;
         esac

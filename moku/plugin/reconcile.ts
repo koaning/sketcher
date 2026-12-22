@@ -20,6 +20,7 @@
  * @module
  */
 import { Predicate } from "effect";
+
 import type { EmbedItem, LinkItem } from "./sketcher.ts";
 
 /** What the board needs to know about a cell. */

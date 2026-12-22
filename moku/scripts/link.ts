@@ -36,7 +36,8 @@ const copies = [
   { from: NodePath.join(repo, "moku/tests"), to: NodePath.join(launcher, "tests/sketcher") },
 ];
 const cacheLink = NodePath.join(moku, ".cache/sketcher");
-const GENERATED = "// Copied from the Sketcher repo (moku/) by moku/scripts/link.ts. Edit it there.\n";
+// The blank line keeps moku's import sorting from treating the note as a comment on the first import.
+const GENERATED = "// Copied from the Sketcher repo (moku/) by moku/scripts/link.ts. Edit it there.\n\n";
 
 function copyAll(): void {
   for (const { from, to } of copies) {

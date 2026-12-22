@@ -1,4 +1,5 @@
 import * as Vitest from "vite-plus/test";
+
 import * as Board from "../../src/plugins/sketcher/board.ts";
 import { emptyDrawing } from "../../src/plugins/sketcher/sketcher.ts";
 import { card } from "./fixtures.ts";
