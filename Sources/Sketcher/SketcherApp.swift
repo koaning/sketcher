@@ -10,6 +10,7 @@ struct SketcherApp: App {
         // Open straight into a blank board instead of the iCloud open panel.
         UserDefaults.standard.register(defaults: ["NSShowAppCentricOpenPanelInsteadOfUntitledFile": false])
         ToolState.shared.installTabletMonitor()
+        AgentSharing.registerDefaults()
     }
 
     var body: some Scene {
@@ -20,6 +21,8 @@ struct SketcherApp: App {
         // Compact title bar: vertical space is the scarce resource on wide screens.
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .commands { SketcherCommands() }
+
+        Settings { SettingsView() }
     }
 }
 

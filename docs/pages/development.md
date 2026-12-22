@@ -8,7 +8,9 @@ blurb: Repo layout, running the tests, and rendering the docs screenshots.
 | Path | What's in it |
 | --- | --- |
 | `Sources/SketcherCore` | The model (ink, math, text and image layers), edits, smoothing, hit testing, viewport math, theme and rendering. Unit tested. |
-| `Sources/Sketcher` | The SwiftUI `DocumentGroup` app, the AppKit canvas view (`CanvasNSView`, selection in `CanvasNSView+Selection`, pictures in `CanvasNSView+ImageEditing`, text in `CanvasNSView+Text`), the tool strip and the Claude CLI recognizer (`LatexRecognizer`). |
+| `Sources/Sketcher` | The SwiftUI `DocumentGroup` app, the AppKit canvas view (`CanvasNSView`, selection in `CanvasNSView+Selection`, pictures in `CanvasNSView+ImageEditing`, text in `CanvasNSView+Text`), the tool strip, the Claude CLI recognizer (`LatexRecognizer`) and sharing the view with agents (`AgentLink`, which also holds the Settings pane). |
+| `Sources/SketcherRender` | `sketcher-render`, the command-line renderer for agents (the logic is `RenderCommand` in `SketcherCore`). |
+| `skills/sketcher` | The Claude Code skill; `make install-skill` installs it. |
 | `Vendor/SwiftMath` | LaTeX typesetting, patched so its fonts load from inside the app bundle. |
 | `web/` | The [browser version](web.md). |
 | `python/` | The `sketcher` [anywidget package](python.md) and a marimo demo. |
